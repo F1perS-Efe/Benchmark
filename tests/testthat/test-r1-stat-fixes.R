@@ -157,5 +157,6 @@ test_that("R1-4: power uses se_null critical bound, REML tracks n_cohorts_re, an
 
   sm5 <- sm4; sm5$n_cohorts <- 5L
   m5 <- build_report_model(results = data.frame(dataset = "c1", signature = "SigStrong", method = "zscore", auc = 0.78, low_coverage = FALSE), summary_tbl = sm5)
-  expect_true(grepl("High Priority", m5$tier1$signature_cards$priority_tier[1]))
+  expect_true(grepl("High Priority|Strong", m5$tier1$signature_cards$priority_tier[1]))
+  expect_identical(m5$tier1$signature_cards$verdict_label[1], "Strong")
 })

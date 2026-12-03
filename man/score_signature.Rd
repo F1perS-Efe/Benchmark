@@ -31,12 +31,16 @@ score_signature(
 \item{weights}{Optional named numeric vector of continuous gene weights
 (e.g. published regression coefficients such as Ayers/Cristescu 18-gene
 T cell-inflamed GEP where \code{CD276 = -0.023900} and \code{STAT1 = 0.250229}).
-When provided, scores are computed as the weighted linear combination of
-matched gene values (\code{method} transformation applied per gene first).}
+The \strong{published} linear predictor \code{sum(w_i * x_i)} is recovered only
+when \code{method = "mean"} on log2-scale expression. For \code{zscore} / \code{rank} /
+\code{ss_rank}, the same magnitudes are applied \strong{after} the gene
+transformation (or as arm weights for \code{ss_rank}); that is a related but
+\strong{not} analytically equivalent score, and a warning is emitted.}
 }
 \value{
 Liste: \code{scores}, \code{coverage}, \code{n_all_na_dropped}, \code{skipped},
-\code{skip_reason}, \code{signed}, \code{weighted}, \code{n_up_found}, \code{n_down_found}.
+\code{skip_reason}, \code{signed}, \code{weighted}, \code{weights_as_published},
+\code{n_up_found}, \code{n_down_found}.
 }
 \description{
 Skorlama yanit etiketini (\code{response}) asla kullanmaz; tum ornekler
@@ -77,10 +81,11 @@ mat <- matrix(
 )
 # Unidirectional or continuously weighted signature scoring
 s_unidir <- score_signature(mat, genes = c("STAT1", "CXCL9"), method = "zscore", min_genes = 2L)
+# Published Ayers-style linear predictor: method = "mean" on log2 expression
 s_weighted <- score_signature(
   mat,
   weights = c(STAT1 = 0.250229, CXCL9 = 0.074135, CD276 = -0.023900),
-  method = "zscore",
+  method = "mean",
   min_genes = 2L
 )
 }

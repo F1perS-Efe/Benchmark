@@ -101,9 +101,22 @@ run_benchmark <- function(signatures,
   row_i <- 0L
 
   for (ds_name in names(datasets)) {
+    ds_raw <- datasets[[ds_name]]
+    cohort_n_genes <- if (!is.null(ds_raw$expr)) {
+      as.integer(nrow(ds_raw$expr))
+    } else {
+      NA_integer_
+    }
+    cohort_is_subset <- if (!is.null(ds_raw$info$is_subset)) {
+      isTRUE(ds_raw$info$is_subset)
+    } else if (is.finite(cohort_n_genes)) {
+      .is_narrow_gene_background(cohort_n_genes, is_subset = FALSE)
+    } else {
+      NA
+    }
     prep <- tryCatch(
       .prepare_cohort(
-        datasets[[ds_name]],
+        ds_raw,
         name = ds_name,
         apply_log2 = apply_log2,
         sd_handling = sd_handling,
@@ -176,7 +189,9 @@ run_benchmark <- function(signatures,
             n_excluded_sd = NA_integer_,
             skipped = TRUE,
             skip_reason = paste0("Cohort preparation failed: ", conditionMessage(prep)),
-            independent = indep_val
+            independent = indep_val,
+            cohort_n_genes = cohort_n_genes,
+            cohort_is_subset = cohort_is_subset
           )
         }
       }
@@ -370,7 +385,9 @@ run_benchmark <- function(signatures,
           n_excluded_sd = enc$n_excluded_sd,
           skipped = scored$skipped,
           skip_reason = scored$skip_reason,
-          independent = NA
+          independent = NA,
+          cohort_n_genes = cohort_n_genes,
+          cohort_is_subset = cohort_is_subset
         )
 
         # P0-4: NULL derived_from -> NA (fail-closed); karakter vektor -> case-insensitive

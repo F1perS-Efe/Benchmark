@@ -13,8 +13,11 @@
 
 #' Gercek melanoma ICI kohortlari (Faz 3B Paket A)
 #'
-#' Pre-treatment, hasta basina tek ornek. Genler: demo imza genleri +
-#' `seed = 42` ile orneklenmis tarafsiz null havuzu (~2800 gen/kohort).
+#' Pre-treatment, hasta basina tek ornek. Paketlenmis katman bir **demo alt
+#' kumesidir** (`info$is_subset = TRUE`, `gene_universe = "builtin_demo_subset"`,
+#' ~2800 gen/kohort: demo imza genleri + `seed = 42` tarafsiz null havuzu).
+#' Tam transkriptom (~16k-19.5k protein-kodlayan gen) paket disinda yayinlanir;
+#' `fetch_cohort()` / `load_cohort(prefer_full = TRUE)` ile onbellege alinir.
 #' Liu 2019 (cBioPortal) S3 403 nedeniyle dahil edilmedi.
 #'
 #' Klinik etiket notlari:

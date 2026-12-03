@@ -575,12 +575,14 @@ format_meta_summary <- function(sm, stratum_col = NULL) {
     ))
   }
 
+  n_w <- if ("auc_n_weighted" %in% names(sm)) sm$auc_n_weighted else rep(NA_real_, nrow(sm))
+  ivw <- if ("auc_ivw" %in% names(sm)) sm$auc_ivw else rep(NA_real_, nrow(sm))
   data.frame(
     Signature = as.character(sm$signature),
     Method = as.character(sm$method),
     k = as.integer(k_col),
-    `N-Weighted AUC` = fmt3(sm$auc_n_weighted),
-    `IVW AUC` = fmt3(sm$auc_ivw),
+    `N-Weighted AUC` = fmt3(n_w),
+    `IVW AUC` = fmt3(ivw),
     `REML AUC (95% CI)` = fmt_auc_ci(sm$auc_re, sm$auc_re_ci_low, sm$auc_re_ci_high),
     `I2 logit (%)` = fmt_i2(i2_val),
     `tau2 (REML)` = fmt3(tau2_val),

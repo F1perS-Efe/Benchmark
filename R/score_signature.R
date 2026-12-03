@@ -35,11 +35,15 @@
 #' @param weights Optional named numeric vector of continuous gene weights
 #'   (e.g. published regression coefficients such as Ayers/Cristescu 18-gene
 #'   T cell-inflamed GEP where `CD276 = -0.023900` and `STAT1 = 0.250229`).
-#'   When provided, scores are computed as the weighted linear combination of
-#'   matched gene values (`method` transformation applied per gene first).
+#'   The **published** linear predictor `sum(w_i * x_i)` is recovered only
+#'   when `method = "mean"` on log2-scale expression. For `zscore` / `rank` /
+#'   `ss_rank`, the same magnitudes are applied **after** the gene
+#'   transformation (or as arm weights for `ss_rank`); that is a related but
+#'   **not** analytically equivalent score, and a warning is emitted.
 #'
 #' @return Liste: `scores`, `coverage`, `n_all_na_dropped`, `skipped`,
-#'   `skip_reason`, `signed`, `weighted`, `n_up_found`, `n_down_found`.
+#'   `skip_reason`, `signed`, `weighted`, `weights_as_published`,
+#'   `n_up_found`, `n_down_found`.
 #' @examples
 #' mat <- matrix(
 #'   c(2.1, 3.5, 1.2, 4.0, 2.8, 3.9, 1.5, 4.2, 0.5, 0.2, 1.8, 0.3),
@@ -48,10 +52,11 @@
 #' )
 #' # Unidirectional or continuously weighted signature scoring
 #' s_unidir <- score_signature(mat, genes = c("STAT1", "CXCL9"), method = "zscore", min_genes = 2L)
+#' # Published Ayers-style linear predictor: method = "mean" on log2 expression
 #' s_weighted <- score_signature(
 #'   mat,
 #'   weights = c(STAT1 = 0.250229, CXCL9 = 0.074135, CD276 = -0.023900),
-#'   method = "zscore",
+#'   method = "mean",
 #'   min_genes = 2L
 #' )
 #' @export
@@ -67,6 +72,18 @@ score_signature <- function(expr,
   if (isTRUE(parsed$weighted) && identical(method, "median")) {
     stop(
       "Weighted continuous signatures do not support method = 'median'; use 'mean', 'zscore', 'rank', or 'ss_rank'.",
+      call. = FALSE
+    )
+  }
+  weights_as_published <- isTRUE(parsed$weighted) && identical(method, "mean")
+  if (isTRUE(parsed$weighted) && !identical(method, "mean")) {
+    warning(
+      "Continuous `weights` with method = '", method,
+      "' apply coefficient magnitudes after the '", method,
+      "' gene transform (or as ss_rank arm weights). ",
+      "The published Ayers/Cristescu linear predictor sum(w_i * x_i) ",
+      "is recovered only with method = 'mean' on log2-scale expression; ",
+      "do not claim analytical equivalence to the locked NanoString GEP.",
       call. = FALSE
     )
   }
@@ -119,6 +136,7 @@ score_signature <- function(expr,
       ),
       signed = parsed$signed,
       weighted = isTRUE(parsed$weighted),
+      weights_as_published = weights_as_published,
       n_up_found = as.integer(n_up_found),
       n_down_found = as.integer(n_down_found)
     ))
@@ -176,6 +194,7 @@ score_signature <- function(expr,
     skip_reason = NA_character_,
     signed = parsed$signed,
     weighted = isTRUE(parsed$weighted),
+    weights_as_published = weights_as_published,
     n_up_found = as.integer(n_up_found),
     n_down_found = as.integer(n_down_found)
   )

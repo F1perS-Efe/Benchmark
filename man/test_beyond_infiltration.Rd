@@ -50,10 +50,11 @@ reference genes.}
 \item{seed}{RNG seed for CV fold splits (\code{withr::with_seed()}). Default \code{42L}.}
 }
 \value{
-A list with \code{per_cohort} (\code{data.frame}) and \code{summary} (\code{data.frame}
+A list with \code{per_cohort} (\code{data.frame}), \code{summary} (\code{data.frame}
 with \code{n_cohorts}, \code{n_independent}, \code{combined_lrt_p}, \code{fisher_omnibus_p},
 \code{stouffer_z}, \code{direction_conflict}, \code{min_lrt_p_adj_bh}, \code{median_lrt_p},
-\code{mean_delta_auc}).
+\code{mean_delta_auc}), and \code{skipped_cohorts} (\code{data.frame} with \code{cohort} /
+\code{reason} for cohorts dropped before estimation).
 }
 \description{
 Evaluates out-of-fold discrimination via repeated stratified K-fold
@@ -91,7 +92,10 @@ convergence, no separation, and absence of severe multicollinearity
 \item Cross-cohort synthesis uses sample-size weighted \strong{directional Stouffer Z}
 (\code{combined_lrt_p}, \code{stouffer_z}, \code{direction_conflict}) so opposite-direction
 cohort effects cancel rather than reinforcing into a false-positive Fisher
-p-value.
+p-value. Cohort signs come from adjusted logistic \strong{\code{beta_adjusted}}, not
+from CV \code{delta_auc_combined}; when those disagree,
+\code{delta_auc_sign_conflict} is \code{TRUE} on the summary (and per-cohort
+\code{beta_delta_sign_conflict} flags the cell).
 \item Reports events-per-variable (\code{epv = min(n_pos, n_neg) / 2}), variance
 inflation factor (\code{vif = 1 / (1 - r^2)}), \code{high_collinearity} (\code{vif >= 5}),
 \code{low_epv} (\code{epv < 5}), and \code{analysis_status}.

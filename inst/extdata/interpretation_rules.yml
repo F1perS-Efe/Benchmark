@@ -1,4 +1,4 @@
-version: "1.0.0"
+version: "1.2.0"
 
 primary_method: "zscore"
 
@@ -51,33 +51,129 @@ subgroup_pooling:
 
 small_k_meta:
   min_cohorts_confirmatory: 5
+  max_cohorts_force_exploratory: 2
   small_k_rule:
     id: "R_SMALL_K_META"
     severity: "info"
     title: "Small-k meta-analysis (k < 5)"
     template: "Pooled REML + HKSJ uses k = {k} cohorts (< 5); treat cross-cohort synthesis as exploratory."
+  very_small_k_template: "Only {k} independent cohort(s) (k < 3); REML/HKSJ synthesis is exploratory-only and cannot support confirmatory claims."
+
+null_control:
+  fdr_threshold: 0.05
+  pass_label: "Passed null control"
+  fail_label: "Failed null control"
+  not_run_label: "Null not run"
+  unavailable_label: "Null unavailable"
+  pass_template: "Random-gene null FDR (null_p_adj_bh) reached {null_p_adj} (< {fdr_threshold}) in at least one independent cohort."
+  fail_template: "Null permutation FDR stayed >= {fdr_threshold} (best null_p_adj_bh = {null_p_adj}); discrimination is not clearly above random gene sets."
+  not_run_template: "Null permutation was not enabled (compute_null = FALSE); negative-control evidence is unavailable."
+  unavailable_template: "Null permutation was attempted but produced no finite p-value (often an insufficient matched background); treat as not computed, not as a pass."
+
+negctrl_comparison:
+  auc_margin: 0.05
+  pass_label: "Above negative controls"
+  fail_label: "Similar to negative controls"
+  missing_label: "No NegCtrl in run"
+  pass_template: "Pooled AUC exceeds NegCtrl reference by >= {auc_margin} (delta = {delta_auc})."
+  fail_template: "Pooled AUC is within {auc_margin} of NegCtrl reference (delta = {delta_auc}); treat biological specificity cautiously."
+  missing_template: "No NegCtrl_* signatures were included in this run for comparison."
+
+beyond_infiltration:
+  pass_label: "Adds value beyond infiltration"
+  fail_label: "No clear added value"
+  exploratory_label: "Exploratory beyond-infiltration signal"
+  unevaluable_label: "Beyond infiltration unevaluable"
+  circularity_label: "Circularity with reference axis"
+  pass_template: "Adjusted LRT suggests independent predictive value beyond the reference infiltration axis."
+  fail_template: "No BH-significant LRT support for value beyond infiltration."
+  exploratory_template: "Beyond-infiltration signal is exploratory (low EPV, collinearity, or unstable CV)."
+  unevaluable_template: "Beyond-infiltration test was not available for this signature."
+  circularity_template: "High gene overlap with a reference immune axis; correlation/beyond-infiltration claims are circular."
+  stouffer_note: "Directional Stouffer Z signs each cohort from adjusted logistic beta (beta_adjusted), not from CV delta_auc; beta and delta_auc can disagree within a cohort."
+
+myeloid_bulk_caveat:
+  rule:
+    id: "R_MYELOID_BULK_CAVEAT"
+    severity: "warning"
+    title: "Myeloid_Suppression tracks bulk inflammation"
+    template: "Myeloid_Suppression is oriented as direction=negative, but in bulk ICI RNA-seq it typically co-varies with IFN-gamma/CD8 axes and oriented AUC stays near chance (~0.50); do not interpret as a validated suppressor discriminator."
+
+source_gene_gap:
+  critical_missing:
+    - CCL3
+    - CCL4
+    - CCL5
+    - CCL18
+  rule:
+    id: "R_SOURCE_GENE_GAP"
+    severity: "warning"
+    title: "Critical chemokine genes missing from cohort matrix"
+    template: "Cohort-signature cell(s) are missing critical chemokine genes ({missing_genes}); Chemokine_12 / T_Cell_Inflamed_GEP coverage is incomplete (notably van_allen_2015 source TPM). Inspect missing_genes and coverage_status before meta-analysis."
+
+sd_sensitivity:
+  pass_label: "Stable across SD policies"
+  fail_label: "Sensitive to SD policy"
+  missing_label: "SD sensitivity not computed"
+  pass_template: "AUC shifts across exclude/ORR/DCR SD policies stay within the configured threshold."
+  fail_template: "AUC changes materially under alternate SD policies (spectrum bias risk)."
+  missing_template: "SD-policy sensitivity was not computed for this run."
 
 evidence_tiers:
   strong:
     id: "E1_STRONG"
-    label: "High Priority (Strong)"
+    label: "Strong"
+    verdict_label: "Strong"
     min_cohorts: 5
     min_auc: 0.70
     min_ci_low: 0.50
     max_i2_logit: 50
     template: "{signature} shows consistent discrimination across {k} independent cohorts (REML AUC {auc_re}, 95% CI {ci_low}-{ci_high})."
+    why_template: "REML AUC {auc_re} with CI above chance across {k} cohorts and limited heterogeneity."
   moderate:
     id: "E2_MODERATE"
     label: "Exploratory Signal"
+    verdict_label: "Moderate"
     min_cohorts: 1
     min_auc: 0.60
     min_ci_low: 0.45
     template: "{signature} shows an exploratory trend (AUC {auc_re}) but requires larger or stratified validation."
+    why_template: "Signal is present (AUC {auc_re}) but cohort count, CI width, or heterogeneity keep it exploratory."
   none:
     id: "E3_NONE"
     label: "Low Priority (No Clear Signal)"
+    verdict_label: "Weak"
     template: "{signature} did not reliably discriminate response in these cohorts."
+    why_template: "Pooled discrimination stayed near chance or failed consistency checks."
   unevaluable:
     id: "E0_UNEVALUABLE"
     label: "Unevaluable"
+    verdict_label: "Unevaluable"
     template: "{signature} could not be evaluated in the independent summary (k = 0)."
+    why_template: "No independent, coverage-valid cohorts remained for meta-analysis."
+
+gene_background:
+  narrow_max_genes: 10000
+  full_min_genes: 15000
+  narrow_rule:
+    id: "R_GENE_BG_NARROW"
+    severity: "info"
+    title: "Narrow gene background"
+    template: "Narrow gene background ({n_genes} genes): this cohort is not a full transcriptome; custom signatures may lose coverage, and ss_rank / null permutation (null_p) results should be confirmed on a full-transcriptome background (fetch_all_cohorts())."
+  full_rule:
+    id: "R_GENE_BG_FULL"
+    severity: "info"
+    title: "Full transcriptome background"
+    template: "Full transcriptome background ({n_genes} genes): scoring and null calibration use a protein-coding gene universe suitable for arbitrary signatures."
+
+glossary:
+  REML_HKSJ: "Logit-AUC random-effects meta-analysis (REML) with Hartung-Knapp-Sidik-Jonkman (HKSJ) confidence intervals; exploratory when k is small."
+  I2: "I-squared on the logit-AUC scale: share of between-cohort variance beyond chance; high values urge stratified interpretation."
+  DeLong: "DeLong test compares paired ROC-AUCs on the same samples without silent direction flipping."
+  LRT: "Likelihood-ratio test asking whether the signature adds fit beyond an infiltration-only logistic model."
+  SD_policy: "How Stable Disease (SD) labels are coded: exclude, count as non-responder (ORR), or count as responder (DCR)."
+  LOO_delta_AUC: "Leave-one-out delta-AUC: full signature AUC minus AUC after dropping one gene; positive values mark driver genes."
+  null_p_adj_bh: "Benjamini-Hochberg FDR for the random-gene null permutation p-value within scoring method."
+  gene_background: "Transcriptome completeness contract: narrow/demo if n_genes < 10000 (or is_subset); full protein-coding transcriptome if n_genes >= 15000; intermediate otherwise. Null background_type uses the same thresholds."
+  Stouffer_Z: "Sample-size weighted directional Stouffer combination of cohort LRT effects; cohort sign comes from beta_adjusted (not CV delta_auc)."
+  weights_as_published: "Continuous signature weights match the published linear predictor only for method=mean on log2 expression; zscore/rank/ss_rank reuse magnitudes after transforms."

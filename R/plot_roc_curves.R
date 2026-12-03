@@ -107,5 +107,5 @@ plot_roc_curves <- function(datasets,
       y = "Sensitivity (True Positive Rate)",
       color = "Signature (95% DeLong CI)"
     ) +
-    ggplot2::theme_minimal(base_size = 12)
+    theme_sigbenchr(base_size = 12)
 }

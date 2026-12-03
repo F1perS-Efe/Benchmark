@@ -248,7 +248,9 @@ test_that("P0-9 generate_r_code escapes quotes and backslashes", {
     compute_null = FALSE
   )
   expect_error(parse(text = code), NA)
-  expect_true(grepl("summarize_auc\\(res\\)", code))
+  expect_true(grepl("summarize_auc\\(res", code))
+  expect_true(grepl("build_report_model\\(", code))
+  expect_true(grepl("check_sd_sensitivity\\(", code))
 })
 
 test_that("P0-10 shiny app parses and ROC direction '>' is respected", {

@@ -11,14 +11,17 @@
 list_cohort_registry <- function(registry_path = NULL) {
   reg <- .read_registry_yaml(registry_path)
   cohorts <- reg$cohorts
+  empty <- data.frame(
+    cohort_id = character(), source_type = character(), species = character(),
+    cancer_type = character(), treatment = character(), endpoint_type = character(),
+    normalization = character(), scale = character(), n_samples = integer(),
+    n_genes = integer(), file_path = character(), meta_path = character(),
+    md5 = character(), tier = character(), gene_universe = character(),
+    annotation_version = character(), url = character(), doi = character(),
+    sha256 = character(), stringsAsFactors = FALSE
+  )
   if (is.null(cohorts) || length(cohorts) == 0L) {
-    return(data.frame(
-      cohort_id = character(), source_type = character(), species = character(),
-      cancer_type = character(), treatment = character(), endpoint_type = character(),
-      normalization = character(), scale = character(), n_samples = integer(),
-      n_genes = integer(), file_path = character(), meta_path = character(),
-      md5 = character(), stringsAsFactors = FALSE
-    ))
+    return(empty)
   }
   rows <- lapply(names(cohorts), function(cid) {
     x <- cohorts[[cid]]
@@ -38,6 +41,12 @@ list_cohort_registry <- function(registry_path = NULL) {
       file_path = pick_chr(x$file_path),
       meta_path = pick_chr(x$meta_path),
       md5 = pick_chr(x$md5),
+      tier = pick_chr(x$tier),
+      gene_universe = pick_chr(x$gene_universe),
+      annotation_version = pick_chr(x$annotation_version),
+      url = pick_chr(x$url),
+      doi = pick_chr(x$doi),
+      sha256 = pick_chr(x$sha256),
       stringsAsFactors = FALSE
     )
   })
@@ -145,7 +154,14 @@ register_cohort <- function(cohort_id,
   md5_val <- unname(tools::md5sum(file_path))
   file_path_store <- .make_relative_path(file_path, reg_dir)
   meta_path_store <- if (nzchar(meta_norm)) .make_relative_path(meta_norm, reg_dir) else ""
-  reg$cohorts[[cohort_id]] <- list(
+  is_subset_val <- if (!is.null(ds$info$is_subset)) isTRUE(ds$info$is_subset) else FALSE
+  gene_univ <- if (!is.null(ds$info$gene_universe) && nzchar(as.character(ds$info$gene_universe)[1])) {
+    as.character(ds$info$gene_universe)[1]
+  } else {
+    "local"
+  }
+  prev <- reg$cohorts[[cohort_id]]
+  new_entry <- list(
     source_type = src_type,
     species = species,
     cancer_type = if (is.na(cancer_type)) "" else as.character(cancer_type)[1],
@@ -157,8 +173,28 @@ register_cohort <- function(cohort_id,
     n_genes = as.integer(nrow(ds$expr)),
     file_path = file_path_store,
     meta_path = meta_path_store,
-    md5 = md5_val
+    md5 = md5_val,
+    tier = "local",
+    gene_universe = gene_univ,
+    annotation_version = if (!is.null(ds$info$annotation_version)) {
+      as.character(ds$info$annotation_version)[1]
+    } else {
+      ""
+    },
+    is_subset = is_subset_val,
+    url = "",
+    doi = "",
+    sha256 = ""
   )
+  # Preserve nested full_transcriptome / citation keys from a prior entry
+  if (is.list(prev)) {
+    for (k in c("full_transcriptome", "citation", "license_note")) {
+      if (!is.null(prev[[k]]) && is.null(new_entry[[k]])) {
+        new_entry[[k]] <- prev[[k]]
+      }
+    }
+  }
+  reg$cohorts[[cohort_id]] <- new_entry
 
   yaml::write_yaml(reg, registry_path)
 

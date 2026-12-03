@@ -108,13 +108,10 @@ null_permutation_test <- function(mat,
     )
   }
   universe_size <- nrow(mat)
-  background_type <- if (isTRUE(partial_background)) {
-    "partial_ortholog_subset"
-  } else if (universe_size < 5000L) {
-    "subsampled_panel_cohort"
-  } else {
-    "full_transcriptome"
-  }
+  background_type <- .classify_gene_background(
+    universe_size = universe_size,
+    partial_ortholog = isTRUE(partial_background)
+  )
 
   # Yaniti orneklerle hizala (zscore/rank tum kohortta hesaplanir, NA yanit AUC adiminda dislanir)
   if (!is.null(names(response))) {

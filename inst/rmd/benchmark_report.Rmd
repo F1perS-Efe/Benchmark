@@ -158,8 +158,8 @@ if (!compute_null && is.data.frame(results) && "null_p" %in% names(results)) {
 
 .badge_class <- function(tier_label) {
   tl <- tolower(as.character(tier_label)[1])
-  if (grepl("high", tl)) return("sb-badge sb-badge-high")
-  if (grepl("medium", tl)) return("sb-badge sb-badge-med")
+  if (grepl("high|strong", tl)) return("sb-badge sb-badge-high")
+  if (grepl("medium|moderate|exploratory", tl)) return("sb-badge sb-badge-med")
   "sb-badge sb-badge-low"
 }
 ```
@@ -178,6 +178,33 @@ cat(paste0(
 ))
 ```
 
+```{r tier1-run-narrative, results='asis'}
+narr <- if (!is.null(model)) model$tier1$run_narrative else NULL
+paras <- if (is.list(narr) && length(narr$paragraphs) > 0L) {
+  narr$paragraphs
+} else if (is.list(narr) && is.character(narr$text) && nzchar(narr$text)) {
+  strsplit(narr$text, "\n\n", fixed = TRUE)[[1]]
+} else {
+  character(0)
+}
+if (length(paras) > 0L) {
+  .esc <- function(x) {
+    x <- as.character(x)[1]
+    x <- gsub("&", "&amp;", x, fixed = TRUE)
+    x <- gsub("<", "&lt;", x, fixed = TRUE)
+    x <- gsub(">", "&gt;", x, fixed = TRUE)
+    x
+  }
+  cat("<div class='sb-takeaway'>\n")
+  for (p in paras) {
+    if (nzchar(as.character(p)[1])) {
+      cat(sprintf("<p>%s</p>\n", .esc(p)))
+    }
+  }
+  cat("</div>\n")
+}
+```
+
 ```{r tier1-kpi-cards, results='asis'}
 best <- if (!is.null(model)) model$tier1$best_signature else NULL
 if (!is.null(best) && nrow(best) > 0L) {
@@ -189,7 +216,7 @@ if (!is.null(best) && nrow(best) > 0L) {
               best$signature[1], best$method[1], best$k[1]))
   cat(sprintf("<div class='sb-card'><p class='sb-card-label'>Pooled REML AUC (95%% CI)</p><p class='sb-card-value'>%s</p></div>\n", auc_txt))
   cat(sprintf("<div class='sb-card'><p class='sb-card-label'>Logit-Scale Heterogeneity (I2 logit)</p><p class='sb-card-value'>%s</p></div>\n", i2_txt))
-  cat(sprintf("<div class='sb-card'><p class='sb-card-label'>Evidence Tier</p><p class='sb-card-value'><span class='%s'>%s</span></p></div>\n",
+  cat(sprintf("<div class='sb-card'><p class='sb-card-label'>Priority Band</p><p class='sb-card-value'><span class='%s'>%s</span></p></div>\n",
               badge_cls, best$priority_tier[1]))
   cat("</div>\n")
 } else {
@@ -204,7 +231,7 @@ if (is.data.frame(alerts) && nrow(alerts) > 0L) {
   for (i in seq_len(nrow(alerts))) {
     cls <- if (identical(alerts$severity[i], "info")) "sb-alert sb-alert-info" else "sb-alert"
     cat(sprintf(
-      "<div class='%s'><strong>[%s] %s:</strong> %s</div>\n",
+      "<div class='%s'><span class='sb-muted'>%s</span> <strong>%s:</strong> %s</div>\n",
       cls, alerts$rule_id[i], alerts$title[i], alerts$message[i]
     ))
   }
@@ -214,20 +241,32 @@ if (is.data.frame(alerts) && nrow(alerts) > 0L) {
 ```{r tier1-decision-cards, results='asis'}
 cards <- if (!is.null(model)) model$tier1$signature_cards else NULL
 if (is.data.frame(cards) && nrow(cards) > 0L) {
-  cat("### Signature Decision Summary\n\n")
+  cat("### Signature Verdict Cards\n\n")
+  verdict_col <- if ("verdict_label" %in% names(cards)) cards$verdict_label else cards$priority_tier
+  why_col <- if ("why_text" %in% names(cards)) cards$why_text else cards$interpretation
   card_df <- data.frame(
     Signature = cards$signature,
     Method = cards$method,
+    Verdict = verdict_col,
+    Why = why_col,
     k = cards$k,
     `REML AUC (95% CI)` = .fmt_auc_ci(cards$auc_re, cards$auc_re_ci_low, cards$auc_re_ci_high),
     `I2 logit (%)` = ifelse(is.finite(cards$i2_logit), sprintf("%.1f", cards$i2_logit), .em),
+    Null = if ("null_status" %in% names(cards)) cards$null_status else rep(.em, nrow(cards)),
+    NegCtrl = if ("negctrl_status" %in% names(cards)) cards$negctrl_status else rep(.em, nrow(cards)),
+    `Beyond infiltration` = if ("beyond_inf_status" %in% names(cards)) cards$beyond_inf_status else rep(.em, nrow(cards)),
+    `SD sensitivity` = if ("sd_status" %in% names(cards)) cards$sd_status else rep(.em, nrow(cards)),
     Priority = cards$priority_tier,
     Rule = cards$rule_id,
-    Interpretation = cards$interpretation,
     check.names = FALSE,
     stringsAsFactors = FALSE
   )
-  .kable_wrap(card_df, align = c("l", "l", "r", "r", "r", "l", "l", "l"), note_wrap = TRUE)
+  .kable_wrap(
+    card_df,
+    align = c("l", "l", "l", "l", "r", "r", "r", "l", "l", "l", "l", "l", "l"),
+    note_wrap = TRUE
+  )
+  cat("<div class='sb-takeaway'><strong>How to read this:</strong> Verdict is the plain-language call (Strong / Moderate / Weak / Unevaluable). Null and NegCtrl columns summarize negative-control checks; Beyond infiltration and SD sensitivity flag biological specificity and spectrum bias. Progressive disclosure details remain in Tier 2-3.</div>\n")
 }
 ```
 
@@ -359,8 +398,21 @@ has_bi <- is.list(bi_obj) &&
   is.data.frame(bi_obj$per_cohort) &&
   nrow(bi_obj$per_cohort) > 0L
 
-if (has_bi) {
+if (has_bi || (is.list(bi_obj) && is.data.frame(bi_obj$skipped_cohorts) && nrow(bi_obj$skipped_cohorts) > 0L)) {
   cat("\n\n## Beyond Infiltration (Adjusted Logistic Regression & Paired CV Delta-AUC)\n\n")
+  narr_bi <- tryCatch(SigBenchR::format_beyond_inf_narrative(bi_obj), error = function(e) NULL)
+  if (is.list(narr_bi) && length(narr_bi$paragraphs) > 0L) {
+    cat("<div class='sb-takeaway'>\n")
+    for (p in narr_bi$paragraphs) {
+      cat(sprintf("<p>%s</p>\n", gsub("<", "&lt;", gsub(">", "&gt;", gsub("&", "&amp;", as.character(p)[1], fixed = TRUE), fixed = TRUE), fixed = TRUE)))
+    }
+    cat("</div>\n\n")
+  }
+  if (is.list(narr_bi) && length(narr_bi$skipped_lines) > 0L) {
+    cat("<div class='sb-notice'><strong>Skipped cohorts:</strong> ")
+    cat(paste(narr_bi$skipped_lines, collapse = "; "))
+    cat("</div>\n\n")
+  }
   cat(paste0(
     "<div class='sb-takeaway'><strong>Methodology & Diagnostic Guide:</strong> ",
     "Tests whether a signature adds independent predictive value beyond baseline T-cell infiltration ",
@@ -373,52 +425,54 @@ if (has_bi) {
     "Cohorts with <strong>EPV &lt; 5</strong> or <strong>5 &le; VIF &lt; 10</strong> are exploratory; <strong>VIF &ge; 10</strong> aborts estimation as severe multicollinearity.</div>\n\n"
   ))
 
-  sm_bi <- bi_obj$summary
-  if (is.data.frame(sm_bi) && nrow(sm_bi) > 0L) {
-    cat("### Cross-Cohort Directional Synthesis\n\n")
-    sm_df <- data.frame(
-      Signature = if ("signature" %in% names(sm_bi)) as.character(sm_bi$signature) else rep("Selected", nrow(sm_bi)),
-      `Reference Axis` = as.character(sm_bi$infiltration_axis),
-      Method = as.character(sm_bi$method),
-      `Cohorts (k)` = as.integer(sm_bi$n_cohorts),
-      `Independent (BH p < 0.05)` = as.integer(sm_bi$n_independent),
-      `Directional Stouffer Z` = if ("stouffer_z" %in% names(sm_bi)) .fmt3(sm_bi$stouffer_z) else rep(.em, nrow(sm_bi)),
-      `Directional Stouffer p` = .fmt_p(sm_bi$combined_lrt_p),
-      `Direction Conflict` = if ("direction_conflict" %in% names(sm_bi)) ifelse(sm_bi$direction_conflict %in% TRUE, "YES (Opposite signs)", "no") else rep(.em, nrow(sm_bi)),
-      `Fisher Omnibus p (Unsigned Ref)` = if ("fisher_omnibus_p" %in% names(sm_bi)) .fmt_p(sm_bi$fisher_omnibus_p) else rep(.em, nrow(sm_bi)),
-      `Mean CV Delta-AUC` = .fmt3(sm_bi$mean_delta_auc),
+  if (isTRUE(has_bi)) {
+    sm_bi <- bi_obj$summary
+    if (is.data.frame(sm_bi) && nrow(sm_bi) > 0L) {
+      cat("### Cross-Cohort Directional Synthesis\n\n")
+      sm_df <- data.frame(
+        Signature = if ("signature" %in% names(sm_bi)) as.character(sm_bi$signature) else rep("Selected", nrow(sm_bi)),
+        `Reference Axis` = as.character(sm_bi$infiltration_axis),
+        Method = as.character(sm_bi$method),
+        `Cohorts (k)` = as.integer(sm_bi$n_cohorts),
+        `Independent (BH p < 0.05)` = as.integer(sm_bi$n_independent),
+        `Directional Stouffer Z` = if ("stouffer_z" %in% names(sm_bi)) .fmt3(sm_bi$stouffer_z) else rep(.em, nrow(sm_bi)),
+        `Directional Stouffer p` = .fmt_p(sm_bi$combined_lrt_p),
+        `Direction Conflict` = if ("direction_conflict" %in% names(sm_bi)) ifelse(sm_bi$direction_conflict %in% TRUE, "YES (Opposite signs)", "no") else rep(.em, nrow(sm_bi)),
+        `Fisher Omnibus p (Unsigned Ref)` = if ("fisher_omnibus_p" %in% names(sm_bi)) .fmt_p(sm_bi$fisher_omnibus_p) else rep(.em, nrow(sm_bi)),
+        `Mean CV Delta-AUC` = .fmt3(sm_bi$mean_delta_auc),
+        check.names = FALSE,
+        stringsAsFactors = FALSE
+      )
+      .kable_wrap(sm_df, note_wrap = TRUE)
+    }
+
+    pc_bi <- bi_obj$per_cohort
+    cat("\n\n### Per-Cohort Adjusted Models & Collinearity / EPV Diagnostics\n\n")
+    delta_range <- if (all(c("delta_min", "delta_max") %in% names(pc_bi))) {
+      .fmt_auc_ci(pc_bi$delta_auc_combined, pc_bi$delta_min, pc_bi$delta_max)
+    } else {
+      .fmt_auc_ci(pc_bi$delta_auc_combined, pc_bi$delta_auc_ci_low, pc_bi$delta_auc_ci_high)
+    }
+    pc_df <- data.frame(
+      Signature = if ("signature" %in% names(pc_bi)) as.character(pc_bi$signature) else rep("Selected", nrow(pc_bi)),
+      Cohort = as.character(pc_bi$cohort),
+      n = as.integer(pc_bi$n),
+      EPV = if ("epv" %in% names(pc_bi)) sprintf("%.1f", pc_bi$epv) else rep(.em, nrow(pc_bi)),
+      `Low EPV (<5)` = if ("low_epv" %in% names(pc_bi)) ifelse(pc_bi$low_epv %in% TRUE, "YES", "no") else rep(.em, nrow(pc_bi)),
+      VIF = if ("vif" %in% names(pc_bi)) .fmt3(pc_bi$vif) else rep(.em, nrow(pc_bi)),
+      `High VIF (>=5)` = if ("high_collinearity" %in% names(pc_bi)) ifelse(pc_bi$high_collinearity %in% TRUE, "YES", "no") else rep(.em, nrow(pc_bi)),
+      `CV Delta-AUC (Repeat SD / Range (min-max))` = delta_range,
+      `SD Delta-AUC` = if ("sd_delta_auc" %in% names(pc_bi)) .fmt3(pc_bi$sd_delta_auc) else rep(.em, nrow(pc_bi)),
+      `Adjusted Beta` = .fmt3(pc_bi$beta_adjusted),
+      `Raw LRT p` = .fmt_p(pc_bi$lrt_p),
+      `BH-Adjusted LRT FDR` = if ("lrt_p_adj_bh" %in% names(pc_bi)) .fmt_p(pc_bi$lrt_p_adj_bh) else rep(.em, nrow(pc_bi)),
+      `Independent Value` = ifelse(pc_bi$adds_independent_value %in% TRUE, "YES", "no"),
+      `Diagnostic Status` = if ("analysis_status" %in% names(pc_bi)) .translate_status(pc_bi$analysis_status) else rep(.em, nrow(pc_bi)),
       check.names = FALSE,
       stringsAsFactors = FALSE
     )
-    .kable_wrap(sm_df, note_wrap = TRUE)
+    .kable_wrap(pc_df, note_wrap = TRUE)
   }
-
-  pc_bi <- bi_obj$per_cohort
-  cat("\n\n### Per-Cohort Adjusted Models & Collinearity / EPV Diagnostics\n\n")
-  delta_range <- if (all(c("delta_min", "delta_max") %in% names(pc_bi))) {
-    .fmt_auc_ci(pc_bi$delta_auc_combined, pc_bi$delta_min, pc_bi$delta_max)
-  } else {
-    .fmt_auc_ci(pc_bi$delta_auc_combined, pc_bi$delta_auc_ci_low, pc_bi$delta_auc_ci_high)
-  }
-  pc_df <- data.frame(
-    Signature = if ("signature" %in% names(pc_bi)) as.character(pc_bi$signature) else rep("Selected", nrow(pc_bi)),
-    Cohort = as.character(pc_bi$cohort),
-    n = as.integer(pc_bi$n),
-    EPV = if ("epv" %in% names(pc_bi)) sprintf("%.1f", pc_bi$epv) else rep(.em, nrow(pc_bi)),
-    `Low EPV (<5)` = if ("low_epv" %in% names(pc_bi)) ifelse(pc_bi$low_epv %in% TRUE, "YES", "no") else rep(.em, nrow(pc_bi)),
-    VIF = if ("vif" %in% names(pc_bi)) .fmt3(pc_bi$vif) else rep(.em, nrow(pc_bi)),
-    `High VIF (>=5)` = if ("high_collinearity" %in% names(pc_bi)) ifelse(pc_bi$high_collinearity %in% TRUE, "YES", "no") else rep(.em, nrow(pc_bi)),
-    `CV Delta-AUC (Repeat SD / Range (min-max))` = delta_range,
-    `SD Delta-AUC` = if ("sd_delta_auc" %in% names(pc_bi)) .fmt3(pc_bi$sd_delta_auc) else rep(.em, nrow(pc_bi)),
-    `Adjusted Beta` = .fmt3(pc_bi$beta_adjusted),
-    `Raw LRT p` = .fmt_p(pc_bi$lrt_p),
-    `BH-Adjusted LRT FDR` = if ("lrt_p_adj_bh" %in% names(pc_bi)) .fmt_p(pc_bi$lrt_p_adj_bh) else rep(.em, nrow(pc_bi)),
-    `Independent Value` = ifelse(pc_bi$adds_independent_value %in% TRUE, "YES", "no"),
-    `Diagnostic Status` = if ("analysis_status" %in% names(pc_bi)) .translate_status(pc_bi$analysis_status) else rep(.em, nrow(pc_bi)),
-    check.names = FALSE,
-    stringsAsFactors = FALSE
-  )
-  .kable_wrap(pc_df, note_wrap = TRUE)
 }
 ```
 
@@ -542,6 +596,37 @@ if (is.data.frame(cov_d) && nrow(cov_d) > 0L) {
   cat("\n\n### Gene Coverage Diagnostics\n\n")
   cov_d$coverage_pct <- .fmt_pct(cov_d$coverage_pct)
   .kable_wrap(cov_d, note_wrap = TRUE)
+}
+```
+
+```{r gene-background, results='asis'}
+gbg <- if (!is.null(model)) model$tier3$gene_background else NULL
+if (is.data.frame(gbg) && nrow(gbg) > 0L) {
+  cat("\n\n### Gene Background / Transcriptome Completeness\n\n")
+  .badge_gene_bg <- function(n_genes, is_subset) {
+    n <- suppressWarnings(as.integer(n_genes)[1])
+    if (is.na(n) || n < 1L) return("Gene background unknown")
+    n_label <- if (n >= 1000L) sprintf("%.1fk", n / 1000) else as.character(n)
+    subset_flag <- if (is.null(is_subset) || is.na(is_subset)) n < 10000L else isTRUE(is_subset)
+    if (isTRUE(subset_flag) || n < 10000L) {
+      paste0("Demo subset - ", n_label, " genes")
+    } else {
+      paste0("Full transcriptome - ", n_label, " genes")
+    }
+  }
+  gbg$badge <- vapply(seq_len(nrow(gbg)), function(i) {
+    .badge_gene_bg(gbg$n_genes[i], gbg$is_subset[i])
+  }, character(1))
+  show <- gbg[, c("cohort", "n_genes", "tier", "gene_universe", "badge"), drop = FALSE]
+  names(show) <- c("Cohort", "n_genes", "Tier", "Gene universe", "Badge")
+  .kable_wrap(show, note_wrap = TRUE)
+  if (any(gbg$is_subset %in% TRUE, na.rm = TRUE) || any(gbg$n_genes < 10000L, na.rm = TRUE)) {
+    cat(
+      "\n\n<p class='sb-hint'><strong>Note:</strong> One or more cohorts used a demo gene subset. ",
+      "Confirm ss_rank and null permutation results on a full transcriptome after ",
+      "<code>SigBenchR::fetch_all_cohorts()</code> (Zenodo artifacts).</p>\n"
+    )
+  }
 }
 ```
 

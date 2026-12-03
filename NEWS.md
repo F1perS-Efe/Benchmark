@@ -1,5 +1,61 @@
+# SigBenchR 0.5.1
+
+* **Scientific honesty (audit follow-up):** Unified gene-background thresholds
+  (`n < 10000` narrow/demo, `n >= 15000` full transcriptome, intermediate
+  otherwise) across null `background_type`, reports, manifests, README, and
+  Shiny. Documented that Ayers/Cristescu `weights` recover the published linear
+  predictor only with `method = "mean"` on log2 expression
+  (`weights_as_published`); other methods warn. Documented Van Allen source TPM
+  missing `CCL3/4/5/18`, Myeloid_Suppression bulk IFN/CD8 co-variation,
+  Stouffer signs from `beta_adjusted` (with `delta_auc_sign_conflict`), and that
+  built-in ICI cohorts lack OS/PFS endpoints. Added report alerts
+  `R_SOURCE_GENE_GAP` / `R_MYELOID_BULK_CAVEAT`.
+
+# SigBenchR 0.5.0
+
+* **Two-tier transcriptome architecture:** Bundled `datasets_ici` remains a
+  CRAN-safe ~2.8k-gene demo subset (`info$is_subset`, `gene_universe =
+  builtin_demo_subset`). Full protein-coding cohorts are hosted externally
+  (Zenodo) and fetched into `tools::R_user_dir("SigBenchR", "cache")` via
+  `fetch_cohort()` / `fetch_all_cohorts()` with atomic `.tmp` download, MD5 +
+  SHA256 (`digest`) verification, and `validate_dataset()` before cache
+  commit. `load_cohort(prefer_full = TRUE)` falls back to the subset with an
+  explicit message (or stops when `allow_subset_fallback = FALSE`).
+* Extended `cohort_registry.yml` with `tier`, `gene_universe`, nested
+  `full_transcriptome` URL/DOI/checksum fields; `list_cohort_registry()` and
+  `register_cohort(tier = local)` stay backward compatible.
+* Interpretation rules `1.2.0` add `R_GENE_BG_NARROW` / `R_GENE_BG_FULL`;
+  `run_benchmark()` emits `cohort_n_genes` / `cohort_is_subset`;
+  reproducibility fingerprints record `tier` / `is_subset` / `gene_universe`.
+* Shiny shows gene-background badges and a non-blocking info banner (console
+  fetch only; no automatic network). Reports, publication bundles, and
+  `generate_r_code(prefer_full = ...)` document which layer was used.
+* Added `data-raw/build_full_cohorts.R` + `data-raw/README.md` for reproducible
+  Zenodo artifact builds (never shipped inside the package tarball).
+
 # SigBenchR 0.4.5
 
+* **Verdict / UX decision layer:** Enriched `build_report_model()` signature
+  cards with plain-language `verdict_label` / `why_text`, null / NegCtrl /
+  beyond-infiltration / SD-sensitivity statuses, `k < 3` exploratory-meta
+  guard, `stat_glossary()`, `prefer_primary_method()`, `summarize_skip_reasons()`,
+  `theme_sigbenchr()` / `plot_reference_axes()`, and Shiny 4-tab IA with
+  Verdict Cards (`render_verdict_cards()`). Defaults: primary method `zscore`,
+  `compute_null = TRUE`. Report Rmd and `generate_r_code()` stay in sync.
+* **Run narrative & clinical context (P1–P2):** Added `format_run_narrative()`,
+  `format_cohort_choice_labels()`, `format_signature_choice_labels()`, and
+  `format_signature_context_lines()` so Shiny and HTML Tier 1 show a calm
+  English summary of what was run; cohort/signature selectors expose treatment,
+  endpoint, and biology notes (including `T_Cell_Inflamed_GEP` / NanoString
+  nCounter caveats and NegCtrl guidance). KPI label uses Priority band alongside
+  Verdict cards.
+* **Beyond-infiltration sync, honesty alerts, observability (P3–P5):** Shiny
+  report-model beyond-infiltration now follows the Biological Depth axis
+  selector; `format_beyond_inf_narrative()` replaces the machine one-liner;
+  `test_beyond_infiltration()` returns `skipped_cohorts`; null cards distinguish
+  not-run vs unavailable; soft UI alerts cover `match_expression` OFF, panel
+  null universe, and high expression missingness via
+  `summarize_expression_missingness()`.
 * **Phase 1–7 Scientific, Statistical & Architectural Hardening:**
   * **Runtime & Reproducibility (Phase 1):** Unified deterministic `reproducibility_hash` (MD5) across standalone `export_manifest()`, `export_publication_bundle()`, and `export_report()`; locked Shiny reactive outputs and exports to the immutable `results()` snapshot; centralized `.resolve_min_genes()` so 2-gene `Cytolytic_Activity` (`GZMA`, `PRF1`) is scored consistently across all functions; added signed custom `genes_up`/`genes_down` R code generation in `generate_r_code()`.
   * **Cancer Immunology & Signature Fidelity (Phase 2):** Implemented continuous gene weight support (`weights`) across `score_signature()`, `run_benchmark()`, `analyze_gene_contributions()`, `null_permutation_test()`, and `generate_r_code()` using the published Ayers (2017) / Cristescu (2018) 18-gene `T_Cell_Inflamed_GEP` regression coefficients (including negatively weighted `CD276 = -0.023900` and `STAT1 = 0.250229`, with explicit disclaimers that RNA-seq evaluation does not claim analytical equivalence to the commercial NanoString nCounter assay); separated `Checkpoint_Axis` (9-gene classic adaptive checkpoint axis: `PDCD1`, `CD274`, `PDCD1LG2`, `CTLA4`, `LAG3`, `HAVCR2`, `TIGIT`, `IDO1`, `VSIR`) from 3-gene `B7_Immune_Exclusion` (`CD276`, `VTCN1`, `HHLA2`); removed pan-macrophage marker `CD68` and IFN-gamma target `IDO1` from `Myeloid_Suppression`; standardized 15 metadata fields across `get_builtin_signatures()`.

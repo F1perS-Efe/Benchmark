@@ -178,7 +178,7 @@ test_that("4.6: null_permutation_test supports 2D mean+SD matching, continuous w
   }
 
   w_sig <- c(G1 = 0.40, G2 = 0.25, G3 = 0.15, G4 = -0.30)
-  np <- null_permutation_test(
+  np <- suppressWarnings(null_permutation_test(
     mat = mat,
     response = y,
     n_genes = 3L,
@@ -193,7 +193,7 @@ test_that("4.6: null_permutation_test supports 2D mean+SD matching, continuous w
     signature_genes_down = "G4",
     weights = w_sig,
     min_genes = 2L
-  )
+  ))
 
   expect_true(is.finite(np$obs_auc))
   expect_equal(length(np$null_aucs), 40L)
@@ -201,7 +201,7 @@ test_that("4.6: null_permutation_test supports 2D mean+SD matching, continuous w
   expect_equal(np$background_type, "subsampled_panel_cohort")
 
   # Reproducibility with same seed
-  np2 <- null_permutation_test(
+  np2 <- suppressWarnings(null_permutation_test(
     mat = mat,
     response = y,
     n_genes = 3L,
@@ -216,7 +216,7 @@ test_that("4.6: null_permutation_test supports 2D mean+SD matching, continuous w
     signature_genes_down = "G4",
     weights = w_sig,
     min_genes = 2L
-  )
+  ))
   expect_identical(np$null_aucs, np2$null_aucs)
   expect_identical(np$null_p, np2$null_p)
 })

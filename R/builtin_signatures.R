@@ -98,7 +98,16 @@ get_builtin_signatures <- function(include_controls = TRUE) {
       original_reference = "Ayers M, Lunceford J, Nebozhyn M, et al. J Clin Invest. 2017;127(8):2930-2940; Cristescu R, Mogg R, Ayers M, et al. Science. 2018;362(6411):eaar3593.",
       doi = "10.1172/JCI91190; 10.1126/science.aar3593",
       scoring_compatibility = c("mean", "zscore", "rank", "ss_rank"),
-      known_limitations = "Original clinical assay normalizes log2 expression against 11 housekeeping genes on NanoString before applying the 18 linear regression weights (CD276 weight = -0.023900)."
+      known_limitations = paste(
+        "Not analytically equivalent to the proprietary NanoString nCounter GEP assay.",
+        "Published Ayers/Cristescu coefficients recover the locked linear predictor",
+        "only with method='mean' on log2-scale expression (sum w_i*x_i).",
+        "method='zscore'/'rank'/'ss_rank' reuse weight magnitudes after gene transforms.",
+        "Original clinical assay normalizes log2 expression against 11 housekeeping",
+        "genes on NanoString before applying the 18 weights (CD276 = -0.023900).",
+        "RNA-seq TPM/FPKM/normalized_counts platforms are not assay-equivalent;",
+        "van_allen_2015 source TPM lacks CCL5 (and CCL3/CCL4/CCL18), so GEP runs as 17/18 genes there."
+      )
     ),
     Cytolytic_Activity = .make_builtin_sig(
       signature_name = "Cytolytic_Activity",
@@ -125,7 +134,12 @@ get_builtin_signatures <- function(include_controls = TRUE) {
       biological_interpretation = "12-chemokine tertiary lymphoid structure (TLS) and lymphocyte recruitment axis",
       original_reference = "Messina JL, Fenstermacher DA, Eschrich S, et al. 12-Chemokine gene signature identifies lymph node-like structures in melanoma. Sci Rep. 2012;2:765.",
       doi = "10.1038/srep00765",
-      known_limitations = "Originally derived via PCA first principal component across 12 chemokines; includes both T-cell (CXCL9/10/11/13) and myeloid-recruiting (CCL2/18) chemokines."
+      known_limitations = paste(
+        "Originally derived via PCA first principal component across 12 chemokines;",
+        "includes both T-cell (CXCL9/10/11/13) and myeloid-recruiting (CCL2/18) chemokines.",
+        "van_allen_2015 source TPM lacks CCL3, CCL4, CCL5, and CCL18 (~66.7% coverage);",
+        "that cohort is excluded from coverage-gated meta-analysis for this signature."
+      )
     ),
     Checkpoint_Axis = .make_builtin_sig(
       signature_name = "Checkpoint_Axis",
@@ -167,7 +181,14 @@ get_builtin_signatures <- function(include_controls = TRUE) {
       biological_interpretation = "Immunosuppressive M2-like tumor-associated macrophage (TAM) and myeloid-derived suppressor cell (MDSC) axis (pan-macrophage marker CD68 and IFN-g-induced IDO1 excluded)",
       original_reference = "Cassetta L, Pollard JW. Targeting macrophages: therapeutic approaches in cancer. Nat Rev Drug Discov. 2018;17(12):887-904; Veglia F, Sanseviero E, Gabrilovich DI. Nat Rev Immunol. 2021;21(8):485-498.",
       doi = "10.1038/nrd.2018.169; 10.1038/s41577-020-00490-y",
-      known_limitations = "Curated bulk RNA-seq proxy for myeloid-mediated immunosuppression; excludes pan-macrophage CD68 to avoid conflating M1 macrophage infiltration with M2/MDSC suppression."
+      known_limitations = paste(
+        "Curated bulk RNA-seq proxy for myeloid-mediated immunosuppression;",
+        "excludes pan-macrophage CD68 to avoid conflating M1 macrophage infiltration with M2/MDSC suppression.",
+        "In bulk melanoma ICI cohorts this panel co-varies positively with IFN-gamma / cytotoxicity / CD8",
+        "reference axes (Spearman often > 0.5) and oriented ROC-AUC stays near chance (~0.50);",
+        "direction='negative' is biologically intended for suppressor activity but does not reliably",
+        "invert bulk inflammation-linked myeloid expression into response discrimination."
+      )
     ),
     `Cytokine-5` = .make_builtin_sig(
       signature_name = "Cytokine-5",

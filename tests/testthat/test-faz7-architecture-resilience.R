@@ -150,7 +150,7 @@ test_that("7.4: null_permutation_test properly resolves continuous weights and h
                 dimnames = list(c("STAT1", "CXCL9", "IDO1", "CD276", paste0("BG", 1:76)), paste0("S", 1:n_s)))
   w <- c(STAT1 = 0.25, CXCL9 = 0.15, IDO1 = 0.10, CD276 = -0.05)
 
-  np <- null_permutation_test(
+  np <- suppressWarnings(null_permutation_test(
     mat = mat,
     response = y,
     n_genes = 3L,
@@ -164,7 +164,7 @@ test_that("7.4: null_permutation_test properly resolves continuous weights and h
     signature_genes_down = "CD276",
     weights = w,
     min_genes = 2L
-  )
+  ))
   expect_true(is.finite(np$obs_auc))
   expect_equal(length(np$null_aucs), 25L)
   expect_true(is.finite(np$null_p))
@@ -172,7 +172,7 @@ test_that("7.4: null_permutation_test properly resolves continuous weights and h
   # Zero-variance genes in matrix are excluded from null pool without NaN contamination
   mat_zv <- mat
   mat_zv[5:10, ] <- 5.0
-  np_zv <- null_permutation_test(
+  np_zv <- suppressWarnings(null_permutation_test(
     mat = mat_zv,
     response = y,
     n_genes = 3L,
@@ -186,7 +186,7 @@ test_that("7.4: null_permutation_test properly resolves continuous weights and h
     signature_genes_down = "CD276",
     weights = w,
     min_genes = 2L
-  )
+  ))
   expect_equal(np_zv$pool_size, 80L - 4L - 6L)
   expect_true(is.finite(np_zv$null_p))
 })

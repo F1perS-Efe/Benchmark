@@ -11,7 +11,7 @@ data(signatures_demo, package = "SigBenchR", envir = environment())
 )
 .sigbenchr_version <- tryCatch(
   as.character(utils::packageVersion("SigBenchR")),
-  error = function(e) "0.4.5"
+  error = function(e) "0.5.1"
 )
 
 # Fail-closed: yalniz run_app(allow_upload = TRUE) ile acilir
@@ -87,58 +87,71 @@ ui <- shiny::fluidPage(
     )),
     shiny::tags$style(shiny::HTML("
       :root {
-        --sb-bg: #FFFFFF;
+        --sb-bg: #F8FAFC;
         --sb-panel: #F8FAFC;
         --sb-surface: #FFFFFF;
         --sb-border: #E2E8F0;
-        --sb-accent: #0F3D5E;
-        --sb-accent-hover: #0A2F49;
-        --sb-text: #1E293B;
+        --sb-accent: #1E3A5F;
+        --sb-accent-hover: #152A45;
+        --sb-text: #0F172A;
         --sb-muted: #475569;
         --sb-amber-bg: #FFFBEB;
-        --sb-amber-border: #F59E0B;
+        --sb-amber-border: #FCD34D;
         --sb-amber-text: #92400E;
-        --sb-radius: 6px;
+        --sb-info-bg: #F1F5F9;
+        --sb-info-border: #CBD5E1;
+        --sb-info-text: #334155;
+        --sb-radius: 8px;
       }
       body, .container-fluid {
         background: var(--sb-bg) !important;
         color: var(--sb-text);
+        font-size: 14px !important;
+        line-height: 1.5 !important;
       }
+      .form-group label, .checkbox label, .radio label,
+      .shiny-input-container label, .control-label {
+        font-size: 13.5px !important;
+        color: var(--sb-text);
+        font-weight: 500;
+      }
+      .checkbox, .radio { margin-top: 6px !important; margin-bottom: 6px !important; }
+      .checkbox + .checkbox, .radio + .radio { margin-top: 4px !important; }
       .sb-header {
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
         gap: 16px;
-        padding: 14px 18px;
-        margin: 0 0 12px 0;
+        padding: 16px 20px;
+        margin: 0 0 16px 0;
         background: var(--sb-surface);
         border: 1px solid var(--sb-border);
         border-radius: var(--sb-radius);
       }
       .sb-brand-title {
         margin: 0;
-        font-size: 1.55rem;
+        font-size: 1.65rem;
         font-weight: 700;
         color: var(--sb-accent);
         letter-spacing: -0.02em;
       }
       .sb-brand-sub {
         margin: 4px 0 0 0;
-        font-size: 0.92rem;
+        font-size: 0.95rem;
         color: var(--sb-muted);
       }
       .sb-header-meta {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 10px;
         align-items: center;
         justify-content: flex-end;
       }
       .sb-badge {
         display: inline-block;
-        padding: 4px 10px;
+        padding: 5px 10px;
         border-radius: 4px;
-        font-size: 0.78rem;
+        font-size: 12.5px;
         font-weight: 600;
         border: 1px solid var(--sb-border);
         background: var(--sb-panel);
@@ -151,19 +164,19 @@ ui <- shiny::fluidPage(
         color: var(--sb-accent);
       }
       .sb-stale {
-        margin: 0 0 12px 0;
-        padding: 10px 14px;
+        margin: 0 0 16px 0;
+        padding: 12px 16px;
         background: var(--sb-amber-bg);
         border: 1px solid var(--sb-amber-border);
         border-radius: var(--sb-radius);
         color: var(--sb-amber-text);
-        font-size: 0.92rem;
+        font-size: 14px;
       }
       .sb-kpi-row {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
-        margin: 0 0 14px 0;
+        gap: 16px;
+        margin: 0 0 16px 0;
       }
       @media (max-width: 992px) {
         .sb-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -176,66 +189,92 @@ ui <- shiny::fluidPage(
         background: var(--sb-surface);
         border: 1px solid var(--sb-border);
         border-radius: var(--sb-radius);
-        padding: 12px 14px;
+        padding: 16px 20px;
       }
       .sb-kpi-label {
-        font-size: 0.75rem;
+        font-size: 12.5px;
         text-transform: uppercase;
         letter-spacing: 0.04em;
         color: var(--sb-muted);
-        margin: 0 0 6px 0;
+        margin: 0 0 8px 0;
       }
       .sb-kpi-value {
-        font-size: 1.05rem;
-        font-weight: 650;
+        font-size: 26px;
+        font-weight: 700;
         color: var(--sb-text);
         margin: 0;
         word-break: break-word;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
       }
       .sb-welcome {
         background: var(--sb-surface);
         border: 1px solid var(--sb-border);
         border-radius: var(--sb-radius);
-        padding: 16px 18px;
-        margin: 0 0 14px 0;
+        padding: 16px 20px;
+        margin: 0 0 16px 0;
       }
-      .sb-welcome h4 { margin-top: 0; color: var(--sb-accent); }
-      .sb-welcome ol { margin-bottom: 0; color: var(--sb-muted); }
+      .sb-welcome h4 { margin-top: 0; color: var(--sb-accent); font-size: 17px; }
+      .sb-welcome ol { margin-bottom: 0; color: var(--sb-muted); font-size: 14px; }
       .well, .sidebarPanel, .mainPanel > .tabbable {
         background: var(--sb-surface) !important;
         border: 1px solid var(--sb-border) !important;
         border-radius: var(--sb-radius) !important;
         box-shadow: none !important;
       }
-      .sidebarPanel {
-        padding: 14px !important;
-      }
+      .sidebarPanel { padding: 16px !important; }
       .sb-actions {
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        margin-bottom: 12px;
-        padding-bottom: 12px;
+        gap: 10px;
+        margin-bottom: 16px;
+        padding-bottom: 16px;
         border-bottom: 1px solid var(--sb-border);
+        position: sticky;
+        top: 8px;
+        z-index: 5;
+        background: var(--sb-surface);
       }
       .sb-actions .btn-primary,
       .sb-actions .btn-primary:focus {
         background-color: var(--sb-accent) !important;
         border-color: var(--sb-accent) !important;
+        font-size: 14px !important;
+        padding: 10px 14px !important;
       }
       .sb-actions .btn-primary:hover {
         background-color: var(--sb-accent-hover) !important;
         border-color: var(--sb-accent-hover) !important;
       }
-      .sb-actions .shiny-download-link {
-        text-align: center;
+      details.sb-export {
+        background: var(--sb-surface);
+        border: 1px solid var(--sb-border);
+        border-radius: var(--sb-radius);
+        padding: 8px 12px;
+        margin: 0;
+        min-width: 160px;
+      }
+      details.sb-export > summary {
+        cursor: pointer;
+        font-weight: 650;
+        color: var(--sb-accent);
+        list-style: none;
+        font-size: 14px;
+      }
+      details.sb-export > summary::-webkit-details-marker { display: none; }
+      details.sb-export .shiny-download-link {
+        display: block;
+        width: 100%;
+        text-align: left;
+        margin: 6px 0 0 0;
+        font-size: 13.5px;
       }
       details.sb-acc {
         background: var(--sb-panel);
         border: 1px solid var(--sb-border);
         border-radius: var(--sb-radius);
-        padding: 8px 10px;
-        margin-bottom: 10px;
+        padding: 10px 12px;
+        margin-bottom: 12px;
       }
       details.sb-acc > summary {
         cursor: pointer;
@@ -243,19 +282,21 @@ ui <- shiny::fluidPage(
         color: var(--sb-text);
         outline: none;
         padding: 4px 2px;
+        font-size: 14px;
       }
       details.sb-acc[open] > summary {
-        margin-bottom: 8px;
+        margin-bottom: 10px;
         border-bottom: 1px solid var(--sb-border);
         padding-bottom: 8px;
       }
       .sb-hint {
-        font-size: 0.82rem;
+        font-size: 12.5px;
         color: var(--sb-muted);
-        margin: 0 0 8px 0;
+        margin: 0 0 10px 0;
+        line-height: 1.45;
       }
       .sb-note {
-        font-size: 0.84rem;
+        font-size: 13px;
         color: var(--sb-muted);
         margin: 6px 0 0 0;
       }
@@ -263,21 +304,54 @@ ui <- shiny::fluidPage(
         background: var(--sb-surface);
         border: 1px solid var(--sb-border);
         border-radius: var(--sb-radius);
-        padding: 12px 14px;
-        margin-bottom: 12px;
+        padding: 16px 20px;
+        margin-bottom: 16px;
       }
       .sb-inline-controls {
         display: flex;
         flex-wrap: wrap;
-        gap: 12px;
+        gap: 16px;
         align-items: flex-end;
-        margin-bottom: 10px;
+        margin-bottom: 12px;
       }
       .sb-inline-controls .form-group {
         margin-bottom: 0 !important;
         min-width: 160px;
       }
-      .nav-tabs > li > a { color: var(--sb-muted); }
+      .sb-tab-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 0 0 16px 0;
+      }
+      .sb-seg .shiny-options-group {
+        display: inline-flex !important;
+        flex-direction: row !important;
+        gap: 0;
+        border: 1px solid var(--sb-border);
+        border-radius: 6px;
+        overflow: hidden;
+        background: var(--sb-panel);
+      }
+      .sb-seg .radio {
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      .sb-seg .radio label {
+        margin: 0 !important;
+        padding: 8px 14px !important;
+        border-right: 1px solid var(--sb-border);
+        font-size: 13.5px !important;
+        background: transparent;
+      }
+      .sb-seg .radio:last-child label { border-right: none; }
+      .sb-seg .radio input { margin-right: 6px !important; }
+      .nav-tabs > li > a {
+        color: var(--sb-muted);
+        font-size: 14px;
+      }
       .nav-tabs > li.active > a,
       .nav-tabs > li.active > a:hover,
       .nav-tabs > li.active > a:focus {
@@ -287,74 +361,227 @@ ui <- shiny::fluidPage(
       }
       h4.sb-section {
         margin-top: 4px;
-        margin-bottom: 10px;
-        font-size: 1.05rem;
+        margin-bottom: 12px;
+        font-size: 17px;
         color: var(--sb-text);
+        font-weight: 650;
       }
       input[type='checkbox'], input[type='radio'] {
-        accent-color: #0F3D5E;
+        accent-color: #1E3A5F;
       }
       .sb-alert-strip {
         display: flex;
         flex-direction: column;
-        gap: 6px;
-        margin: 0 0 12px 0;
+        gap: 8px;
+        margin: 0 0 16px 0;
       }
       .sb-alert-item {
-        padding: 8px 12px;
+        padding: 12px 16px;
         border-radius: var(--sb-radius);
         border: 1px solid #FDE68A;
-        border-left: 4px solid #F59E0B;
+        border-left: 3px solid #D97706;
         background: #FFFBEB;
         color: #78350F;
-        font-size: 0.88rem;
+        font-size: 14px;
+        line-height: 1.45;
       }
       .sb-alert-item.sb-alert-info {
-        border-color: #BFDBFE;
-        border-left-color: #3B82F6;
-        background: #EFF6FF;
-        color: #1E3A8A;
+        border-color: var(--sb-info-border);
+        border-left-color: #64748B;
+        background: var(--sb-info-bg);
+        color: var(--sb-info-text);
       }
       .sb-alert-item.sb-alert-danger {
         border-color: #FECACA;
-        border-left-color: #EF4444;
+        border-left-color: #B91C1C;
         background: #FEF2F2;
-        color: #991B1B;
+        color: #7F1D1D;
       }
       .sb-alert-item.sb-alert-success {
         border-color: #A7F3D0;
-        border-left-color: #10B981;
+        border-left-color: #059669;
         background: #ECFDF5;
         color: #065F46;
+      }
+      details.sb-notes {
+        background: var(--sb-surface);
+        border: 1px solid var(--sb-border);
+        border-radius: var(--sb-radius);
+        padding: 10px 14px;
+        margin: 0 0 16px 0;
+      }
+      details.sb-notes > summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--sb-text);
+        font-size: 14px;
+        list-style: none;
+      }
+      details.sb-notes > summary::-webkit-details-marker { display: none; }
+      details.sb-notes[open] > summary {
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--sb-border);
+      }
+      details.sb-notes .sb-alert-strip { margin-bottom: 0; }
+      .sb-run-narrative {
+        background: transparent;
+        border: none;
+        border-left: 3px solid var(--sb-accent);
+        border-radius: 0;
+        padding: 4px 0 4px 12px;
+        margin: 0 0 12px 0;
+        color: var(--sb-muted);
+        line-height: 1.45;
+        font-size: 13.5px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .sb-run-narrative p {
+        margin: 0;
+        display: inline;
+      }
+      .sb-run-narrative p + p::before {
+        content: ' ';
+      }
+      .sb-rule-id {
+        color: #94A3B8;
+        font-weight: 500;
+        font-size: 11.5px;
+        margin-left: 0.5em;
+        float: right;
+      }
+      .sb-sig-context li {
+        margin-bottom: 0.5em;
+        color: var(--sb-muted);
+        font-size: 13.5px;
+        line-height: 1.45;
       }
       .sb-stage-bar {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: 10px;
         align-items: center;
         justify-content: space-between;
-        padding: 8px 12px;
-        margin: 0 0 10px 0;
-        background: var(--sb-panel);
-        border: 1px solid var(--sb-border);
-        border-radius: var(--sb-radius);
-        font-size: 0.84rem;
+        padding: 8px 14px;
+        margin: 0 0 12px 0;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--sb-border);
+        border-radius: 0;
+        font-size: 13px;
         color: var(--sb-muted);
+      }
+      .sb-main-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        justify-content: flex-end;
+        gap: 12px;
+        margin: 0 0 12px 0;
       }
       .sb-tier-pill {
         display: inline-block;
-        padding: 2px 8px;
+        padding: 4px 10px;
         border-radius: 4px;
-        font-size: 0.8rem;
+        font-size: 13px;
         font-weight: 600;
         border: 1px solid var(--sb-border);
         background: var(--sb-panel);
       }
-      .sb-tier-high { background: #ECFDF5; border-color: #10B981; color: #065F46; }
-      .sb-tier-med  { background: #EFF6FF; border-color: #3B82F6; color: #1E40AF; }
-      .sb-tier-low  { background: #F8FAFC; border-color: #94A3B8; color: #334155; }
+      .sb-tier-high { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }
+      .sb-tier-med  { background: #F1F5F9; border-color: #CBD5E1; color: #1E3A5F; }
+      .sb-tier-low  { background: #F8FAFC; border-color: #E2E8F0; color: #475569; }
+      .sb-verdict-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+        gap: 16px;
+        margin: 0 0 16px 0;
+      }
+      .sb-verdict-card {
+        border: 1px solid var(--sb-border);
+        border-radius: var(--sb-radius);
+        padding: 16px 20px;
+        background: var(--sb-surface);
+        border-left: 3px solid #94A3B8;
+      }
+      .sb-verdict-strong { border-left-color: #059669; }
+      .sb-verdict-moderate { border-left-color: #1E3A5F; }
+      .sb-verdict-weak { border-left-color: #64748B; }
+      .sb-verdict-uneval { border-left-color: #B45309; }
+      .sb-verdict-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: flex-start;
+        margin-bottom: 10px;
+      }
+      .sb-verdict-head h4 {
+        margin: 0;
+        color: var(--sb-text);
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .sb-verdict-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 4px;
+        font-size: 12.5px;
+        font-weight: 700;
+        background: var(--sb-panel);
+        border: 1px solid var(--sb-border);
+        white-space: nowrap;
+        color: var(--sb-accent);
+      }
+      .sb-verdict-metric {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 10px 14px;
+        margin: 0 0 10px 0;
+      }
+      .sb-verdict-auc {
+        font-size: 26px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--sb-text);
+        line-height: 1.15;
+      }
+      .sb-verdict-ci {
+        font-size: 13.5px;
+        color: var(--sb-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .sb-verdict-why {
+        margin: 0 0 12px 0;
+        color: var(--sb-text);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .sb-verdict-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 10px 0;
+      }
+      .sb-status-pill {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 4px;
+        font-size: 12.5px;
+        font-weight: 600;
+        border: 1px solid var(--sb-border);
+        background: #F8FAFC;
+        color: var(--sb-muted);
+        white-space: nowrap;
+      }
+      .sb-verdict-list { margin: 0 0 8px 1.1rem; padding: 0; font-size: 13.5px; color: var(--sb-muted); }
+      .sb-verdict-list li { margin-bottom: 6px; }
     "))
   ),
+
   shiny::div(
     class = "sb-header",
     shiny::div(
@@ -369,7 +596,7 @@ ui <- shiny::fluidPage(
       shiny::span(class = "sb-badge", paste0("v", .sigbenchr_version)),
       shiny::span(
         class = "sb-badge sb-badge-warn",
-        "Research use only — not a clinical decision tool"
+        "Research use only - not a clinical decision tool"
       )
     )
   ),
@@ -383,18 +610,6 @@ ui <- shiny::fluidPage(
           "run", "Run analysis",
           class = "btn-primary btn-block",
           width = "100%"
-        ),
-        shiny::downloadButton(
-          "download_report", "Download HTML report",
-          class = "btn-default btn-block"
-        ),
-        shiny::downloadButton(
-          "download_manifest", "Download manifest (JSON)",
-          class = "btn-default btn-block"
-        ),
-        shiny::downloadButton(
-          "download_pub_bundle", "Download publication bundle (.zip)",
-          class = "btn-default btn-block"
         )
       ),
       shiny::tags$details(
@@ -403,7 +618,10 @@ ui <- shiny::fluidPage(
         shiny::tags$summary("1. Signatures and cohorts"),
         shiny::checkboxGroupInput(
           "sig_choice", "Built-in signatures",
-          choices = names(.builtin_sigs_ui),
+          choices = tryCatch(
+            SigBenchR::format_signature_choice_labels(include_controls = TRUE),
+            error = function(e) names(.builtin_sigs_ui)
+          ),
           selected = intersect(
             c(
               "Cytokine-5", "IFNG6", "T_Cell_Inflamed_GEP",
@@ -412,42 +630,67 @@ ui <- shiny::fluidPage(
             names(.builtin_sigs_ui)
           )
         ),
-        shiny::textAreaInput(
-          "custom_genes",
-          "Custom signature (optional)",
-          rows = 3,
-          placeholder = "Separate genes by comma, space, or newline"
+        shiny::tags$p(
+          class = "sb-hint",
+          "T_Cell_Inflamed_GEP recovers the published Ayers linear predictor only with method = mean on log2 expression; zscore/rank/ss_rank reuse weight magnitudes after transforms (related, not assay-equivalent to NanoString nCounter)."
+        ),
+        shiny::tags$p(
+          class = "sb-hint",
+          "Include at least one NegCtrl_* signature when you want specificity checks on the Verdict cards."
         ),
         shiny::tags$details(
           class = "sb-acc",
-          shiny::tags$summary("Optional signed custom (genes_up / genes_down)"),
+          shiny::tags$summary("Signature biology and known limits"),
+          shiny::uiOutput("sig_context_panel")
+        ),
+        shiny::tags$details(
+          class = "sb-acc",
+          shiny::tags$summary("Custom signature"),
           shiny::textAreaInput(
-            "custom_genes_up",
-            "Up-regulated genes (genes_up)",
-            rows = 2,
-            placeholder = "e.g. IFNG, CXCL9, STAT1"
+            "custom_genes",
+            "Custom signature (optional)",
+            rows = 3,
+            placeholder = "Separate genes by comma, space, or newline"
           ),
-          shiny::textAreaInput(
-            "custom_genes_down",
-            "Down-regulated genes (genes_down)",
-            rows = 2,
-            placeholder = "e.g. VEGFA, TGFB1"
+          shiny::tags$details(
+            class = "sb-acc",
+            shiny::tags$summary("Optional signed custom (genes_up / genes_down)"),
+            shiny::textAreaInput(
+              "custom_genes_up",
+              "Up-regulated genes (genes_up)",
+              rows = 2,
+              placeholder = "e.g. IFNG, CXCL9, STAT1"
+            ),
+            shiny::textAreaInput(
+              "custom_genes_down",
+              "Down-regulated genes (genes_down)",
+              rows = 2,
+              placeholder = "e.g. VEGFA, TGFB1"
+            )
+          ),
+          shiny::tags$p(
+            class = "sb-hint",
+            "Custom signatures appear as \"Custom\" in Jaccard and DeLong selectors; derived_from is omitted (independent = NA)."
           )
         ),
         shiny::tags$p(
           class = "sb-hint",
-          "Custom signatures appear as \"Custom\" in Jaccard and DeLong selectors; derived_from is omitted (independent = NA)."
+          "Bundled ICI cohorts are a demo gene subset (~2.8k genes). Full transcriptomes are optional via fetch_all_cohorts() after Zenodo publish; the app never downloads automatically."
+        ),
+        shiny::uiOutput("gene_bg_banner"),
+        shiny::checkboxGroupInput(
+          "datasets", "Cohorts (ICI)",
+          choices = tryCatch(
+            SigBenchR::format_cohort_choice_labels(),
+            error = function(e) c(
+              "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019"
+            )
+          ),
+          selected = c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019")
         ),
         shiny::tags$p(
           class = "sb-hint",
-          "Note: Bundled ICI cohorts contain ~2,800 genes (~14-15% coverage for external signatures). Load local CSV/TSV for full gene coverage."
-        ),
-        shiny::checkboxGroupInput(
-          "datasets", "Cohorts (ICI)",
-          choices = c(
-            "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019"
-          ),
-          selected = c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019")
+          "Default cohorts mix anti-CTLA4 and anti-PD1, and clinical benefit with RECIST. Inspect stratified meta summaries before trusting one pooled AUC."
         ),
         if (isTRUE(.sigbenchr_allow_upload)) {
           shiny::tags$details(
@@ -491,7 +734,7 @@ ui <- shiny::fluidPage(
           shiny::selectInput(
             "registry_cohort", "Registered cohorts",
             choices = tryCatch(
-              SigBenchR::list_cohort_registry()$cohort_id,
+              SigBenchR::format_cohort_choice_labels(),
               error = function(e) c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019")
             )
           ),
@@ -506,7 +749,7 @@ ui <- shiny::fluidPage(
         shiny::checkboxGroupInput(
           "methods", "Scoring methods",
           choices = c("mean", "zscore", "median", "rank", "ss_rank"),
-          selected = c("mean", "zscore")
+          selected = c("zscore", "mean")
         ),
         shiny::radioButtons(
           "direction", "Custom signature direction",
@@ -525,43 +768,87 @@ ui <- shiny::fluidPage(
         shiny::checkboxInput(
           "compute_null",
           "Null permutation (recommended random gene-set control)",
-          FALSE
+          TRUE
         ),
         shiny::tags$p(
           class = "sb-hint",
-          "Recommended: compare signature AUC against same-sized random gene sets (compute_null)."
+          "Default ON: compare signature AUC against same-sized random gene sets (slower)."
         )
       ),
       shiny::tags$details(
         class = "sb-acc",
         shiny::tags$summary("3. Advanced statistical settings"),
         shiny::sliderInput("coverage_threshold", "Coverage threshold", 0.5, 1, 0.70, 0.05),
-        shiny::sliderInput("sensitivity_threshold", "Robustness threshold (arbitrary)", 0.05, 0.3, 0.10, 0.01),
+        shiny::sliderInput(
+          "sensitivity_threshold",
+          "Leave-one-out robustness delta threshold",
+          0.05, 0.3, 0.10, 0.01
+        ),
+        shiny::tags$p(
+          class = "sb-hint",
+          "Default 0.10 marks genes whose LOO delta-AUC exceeds this pre-specified cutoff; choose before inspecting results."
+        ),
         shiny::checkboxInput("compute_pr", "PR-AUC + bootstrap CI", TRUE),
         shiny::numericInput("n_boot", "PR bootstrap (n_boot)", value = 200, min = 0, max = 2000, step = 50),
         shiny::numericInput("n_perm", "Null B", value = 1000, min = 10, max = 2000, step = 50),
         shiny::checkboxInput(
           "match_expression",
-          "Null: expression-matched sampling",
+          "Null: expression-matched sampling (recommended for calibration)",
           FALSE
+        ),
+        shiny::tags$p(
+          class = "sb-hint",
+          "When OFF, null draws ignore expression/SD matching. Methodology vignette recommends match_expression = TRUE for stricter calibration."
+        ),
+        shiny::checkboxInput(
+          "compute_sd_sensitivity",
+          "SD-policy spectrum sensitivity (exclude / ORR / DCR)",
+          TRUE
         ),
         shiny::numericInput("seed", "Seed", value = 42, min = 1, step = 1)
       )
     ),
     shiny::mainPanel(
       width = 9,
+      shiny::div(
+        class = "sb-main-top",
+        shiny::tags$details(
+          class = "sb-export",
+          shiny::tags$summary("Export \u25be"),
+          shiny::downloadButton(
+            "download_report", "HTML report",
+            class = "btn-default btn-sm"
+          ),
+          shiny::downloadButton(
+            "download_manifest", "Manifest (JSON)",
+            class = "btn-default btn-sm"
+          ),
+          shiny::downloadButton(
+            "download_pub_bundle", "Publication bundle (.zip)",
+            class = "btn-default btn-sm"
+          )
+        )
+      ),
       shiny::uiOutput("kpi_strip"),
       shiny::tabsetPanel(
         id = "main_tabs",
         shiny::tabPanel(
-          "Overview",
+          "Summary & Verdicts",
           shiny::div(
             class = "sb-panel-block",
-            shiny::radioButtons(
-              "heatmap_method", "Active view method",
-              choices = c("mean", "zscore"), selected = "mean",
-              inline = TRUE
+            shiny::div(
+              class = "sb-tab-toolbar",
+              shiny::tags$h4(class = "sb-section", style = "margin: 0;", "Verdict cards"),
+              shiny::div(
+                class = "sb-seg",
+                shiny::radioButtons(
+                  "heatmap_method", "Active view method",
+                  choices = c("zscore", "mean"), selected = "zscore",
+                  inline = TRUE
+                )
+              )
             ),
+            shiny::uiOutput("verdict_cards"),
             shiny::tags$h4(class = "sb-section", "AUC heatmap"),
             shiny::plotOutput("heatmap", height = "320px"),
             shiny::uiOutput("overview_stat_alerts"),
@@ -574,7 +861,7 @@ ui <- shiny::fluidPage(
                 shiny::tags$li(shiny::tags$strong("pr_auc / pr_ci_low / pr_ci_high / pr_baseline:"), " Precision-Recall AUC, stratified bootstrap 95% CI, and positive-class prevalence baseline (n_pos / n)."),
                 shiny::tags$li(shiny::tags$strong("small_positive_class / ci_unreliable / n_boot_valid:"), " PR-AUC diagnostic flags: warns when n_pos < 5 (or n_neg < 5) or when tie fraction / valid bootstrap replicates make the PR bootstrap CI unstable."),
                 shiny::tags$li(shiny::tags$strong("null_p (Raw) vs null_p_adj_bh (Within-Method BH) vs null_p_adj_bh_global (Global BH):"), " Empirical random-gene permutation p-value (raw), Benjamini-Hochberg FDR adjusted within each scoring method, and BH-adjusted globally across all tested methods x signatures x cohorts."),
-                shiny::tags$li(shiny::tags$strong("background_type:"), " Null sampling universe classification (Subsampled panel cohort (~2,800 genes), Full transcriptome (>=5,000 genes), or Partial ortholog-mapped subset).")
+                shiny::tags$li(shiny::tags$strong("background_type:"), " Null sampling universe classification (Subsampled panel cohort: n < 10,000 genes; Intermediate: 10,000-14,999; Full transcriptome: n >= 15,000; or Partial ortholog-mapped subset).")
               )
             ),
             if (requireNamespace("DT", quietly = TRUE)) {
@@ -585,7 +872,7 @@ ui <- shiny::fluidPage(
           )
         ),
         shiny::tabPanel(
-          "ROC and Forest",
+          "Cohort & Method Performance",
           shiny::div(
             class = "sb-panel-block",
             shiny::div(
@@ -604,15 +891,12 @@ ui <- shiny::fluidPage(
               class = "sb-inline-controls",
               shiny::selectInput(
                 "forest_sig", "Forest signature",
-                choices = c("Cytokine-5", "IFNG6", "Random3")
+                choices = c("Cytokine-5", "IFNG6")
               )
             ),
             shiny::tags$h4(class = "sb-section", "AUC forest"),
             shiny::plotOutput("forest_plot", height = "320px")
-          )
-        ),
-        shiny::tabPanel(
-          "Summary and subgroups",
+          ),
           shiny::div(
             class = "sb-panel-block",
             shiny::checkboxInput(
@@ -647,21 +931,17 @@ ui <- shiny::fluidPage(
           ),
           shiny::div(
             class = "sb-panel-block",
-            shiny::tags$h4(class = "sb-section", "Clinical survival benchmark (Cox HR & Log-rank FDR)"),
+            shiny::tags$h4(class = "sb-section", "SD-policy spectrum sensitivity"),
             shiny::tags$p(
               class = "sb-hint",
-              "Evaluated on cohorts containing time-to-event columns (os_time / os_event). Continuous Cox PH (p_adj_bh) and median-dichotomized Log-rank (logrank_p_adj_bh) are BH-adjusted as separate hypothesis families; Schoenfeld PH assumption test (ph_p) is left unadjusted as a model diagnostic."
+              "Re-runs exclude / ORR / DCR policies when enabled in Advanced settings."
             ),
-            shiny::uiOutput("survival_alerts"),
             if (requireNamespace("DT", quietly = TRUE)) {
-              DT::DTOutput("survival_table")
+              DT::DTOutput("sd_sensitivity_table")
             } else {
-              shiny::tableOutput("survival_fallback")
+              shiny::tableOutput("sd_sensitivity_fallback")
             }
-          )
-        ),
-        shiny::tabPanel(
-          "Comparison",
+          ),
           shiny::div(
             class = "sb-panel-block",
             shiny::tags$h4(class = "sb-section", "Paired DeLong"),
@@ -673,11 +953,11 @@ ui <- shiny::fluidPage(
               ),
               shiny::selectInput(
                 "cmp_sig1", "Signature 1",
-                choices = c("Cytokine-5", "IFNG6", "Random3")
+                choices = c("Cytokine-5", "IFNG6")
               ),
               shiny::selectInput(
                 "cmp_sig2", "Signature 2",
-                choices = c("IFNG6", "Cytokine-5", "Random3")
+                choices = c("IFNG6", "Cytokine-5")
               ),
               shiny::actionButton("run_cmp", "Compare", class = "btn-primary")
             ),
@@ -712,14 +992,14 @@ ui <- shiny::fluidPage(
           )
         ),
         shiny::tabPanel(
-          "Gene Contributions (LOO)",
+          "Biological Depth",
           shiny::div(
             class = "sb-panel-block",
             shiny::div(
               class = "sb-inline-controls",
               shiny::selectInput(
                 "gene_contrib_sig", "Signature",
-                choices = c("Cytokine-5", "IFNG6", "Random3")
+                choices = c("Cytokine-5", "IFNG6")
               )
             ),
             shiny::tags$p(
@@ -733,17 +1013,14 @@ ui <- shiny::fluidPage(
             } else {
               shiny::tableOutput("gene_contrib_fallback")
             }
-          )
-        ),
-        shiny::tabPanel(
-          "Beyond Infiltration",
+          ),
           shiny::div(
             class = "sb-panel-block",
             shiny::div(
               class = "sb-inline-controls",
               shiny::selectInput(
                 "beyond_inf_sig", "Signature",
-                choices = c("Cytokine-5", "IFNG6", "Random3")
+                choices = c("Cytokine-5", "IFNG6")
               ),
               shiny::selectInput(
                 "beyond_inf_axis", "Reference infiltration axis",
@@ -756,8 +1033,8 @@ ui <- shiny::fluidPage(
               "Tests whether the signature adds predictive value beyond baseline T-cell infiltration via likelihood-ratio test (glm: response ~ sig_score_z + inf_score_z vs inf_score_z) and fold-inside paired cross-validated delta-AUC."
             ),
             shiny::uiOutput("beyond_inf_alerts"),
-            shiny::verbatimTextOutput("beyond_inf_summary"),
-            shiny::tags$h4(class = "sb-section", "Fold-level paired CV delta-AUC (Repeat SD / Range (min-max))"),
+            shiny::uiOutput("beyond_inf_summary"),
+            shiny::tags$h4(class = "sb-section", "Paired CV delta-AUC by cohort"),
             shiny::plotOutput("beyond_inf_plot", height = "280px"),
             shiny::tags$details(
               class = "sb-acc",
@@ -776,10 +1053,38 @@ ui <- shiny::fluidPage(
             } else {
               shiny::tableOutput("beyond_inf_fallback")
             }
+          ),
+          shiny::div(
+            class = "sb-panel-block",
+            shiny::tags$h4(class = "sb-section", "Reference immune-axis correlations"),
+            shiny::tags$p(
+              class = "sb-hint",
+              "Asterisk marks circular gene overlap with a reference axis."
+            ),
+            shiny::plotOutput("ref_axes_plot", height = "320px"),
+            if (requireNamespace("DT", quietly = TRUE)) {
+              DT::DTOutput("ref_axes_table")
+            } else {
+              shiny::tableOutput("ref_axes_fallback")
+            }
+          ),
+          shiny::div(
+            class = "sb-panel-block",
+            shiny::tags$h4(class = "sb-section", "Clinical survival benchmark (Cox HR & Log-rank FDR)"),
+            shiny::tags$p(
+              class = "sb-hint",
+              "Evaluated only when sample_meta has time-to-event columns (os_time / os_event). The four built-in melanoma ICI cohorts ship without OS/PFS endpoints—load a user cohort with survival follow-up. Continuous Cox PH (p_adj_bh) and median-dichotomized Log-rank (logrank_p_adj_bh) are BH-adjusted as separate hypothesis families; Schoenfeld PH assumption test (ph_p) is left unadjusted as a model diagnostic."
+            ),
+            shiny::uiOutput("survival_alerts"),
+            if (requireNamespace("DT", quietly = TRUE)) {
+              DT::DTOutput("survival_table")
+            } else {
+              shiny::tableOutput("survival_fallback")
+            }
           )
         ),
         shiny::tabPanel(
-          "Coverage and reproducibility",
+          "Report & Reproducibility",
           shiny::div(
             class = "sb-panel-block",
             shiny::tags$h4(class = "sb-section", "Gene coverage and missing genes"),
@@ -839,11 +1144,68 @@ server <- function(input, output, session) {
   upload_status_msg <- shiny::reactiveVal("")
   registry_status_msg <- shiny::reactiveVal("")
 
+  # Session-start local cache probe only (never hits the network).
+  cached_full_cohorts <- local({
+    out <- list()
+    for (cid in names(datasets_ici)) {
+      ds <- tryCatch(
+        suppressMessages(
+          SigBenchR::load_cohort(
+            cid,
+            prefer_full = TRUE,
+            allow_subset_fallback = FALSE
+          )
+        ),
+        error = function(e) NULL
+      )
+      if (!is.null(ds) && isFALSE(ds$info$is_subset)) {
+        out[[cid]] <- ds
+      }
+    }
+    out
+  })
+
   output$upload_status <- shiny::renderText(upload_status_msg())
   output$registry_status <- shiny::renderText(registry_status_msg())
 
   active_dataset_pool <- shiny::reactive({
-    c(datasets_ici, user_datasets())
+    base <- datasets_ici
+    for (nm in names(cached_full_cohorts)) {
+      base[[nm]] <- cached_full_cohorts[[nm]]
+    }
+    c(base, user_datasets())
+  })
+
+  output$gene_bg_banner <- shiny::renderUI({
+    sel <- as.character(input$datasets)
+    sel <- sel[nzchar(sel)]
+    if (length(sel) < 1L) return(NULL)
+    pool <- active_dataset_pool()
+    using_subset <- vapply(sel, function(nm) {
+      if (!nm %in% names(pool)) return(TRUE)
+      ds <- pool[[nm]]
+      if (!is.null(ds$info$is_subset)) {
+        isTRUE(ds$info$is_subset)
+      } else {
+        # Align with interpretation_rules.yml gene_background.narrow_max_genes
+        as.integer(nrow(ds$expr)) < 10000L
+      }
+    }, logical(1))
+    if (!any(using_subset)) {
+      return(shiny::div(
+        class = "sb-alert-item sb-alert-info",
+        shiny::tags$strong("Full transcriptome active: "),
+        "Selected cached cohorts use a full protein-coding gene background."
+      ))
+    }
+    shiny::div(
+      class = "sb-alert-item sb-alert-info",
+      shiny::tags$strong("Demo gene subset in use: "),
+      "Bundled ~2.8k-gene matrices are active for one or more selected cohorts. ",
+      "After Zenodo artifacts are published, run in R: ",
+      shiny::tags$code("SigBenchR::fetch_all_cohorts()"),
+      " then restart the app. No automatic download is performed here."
+    )
   })
 
   shiny::observeEvent(input$upload_add, {
@@ -1027,7 +1389,7 @@ server <- function(input, output, session) {
     if (length(hm_cur) < 1L) {
       m_cur <- as.character(input$methods)
       m_cur <- m_cur[nzchar(m_cur)]
-      hm_cur <- if (length(m_cur) >= 1L) m_cur[1] else character(0)
+      hm_cur <- SigBenchR::prefer_primary_method(m_cur, primary = "zscore")
     }
     fs_cur <- as.character(input$forest_sig)
     fs_cur <- fs_cur[nzchar(fs_cur)]
@@ -1045,6 +1407,7 @@ server <- function(input, output, session) {
       seed = .safe_int(input$seed),
       compute_pr = isTRUE(input$compute_pr),
       compute_null = isTRUE(input$compute_null),
+      compute_sd_sensitivity = isTRUE(input$compute_sd_sensitivity),
       sd_handling = as.character(input$sd_handling),
       match_expression = isTRUE(input$match_expression),
       datasets = as.character(input$datasets),
@@ -1057,7 +1420,7 @@ server <- function(input, output, session) {
     )
   })
 
-  # Dinamik dropdown: yontemler
+  # Dinamik dropdown: yontemler (YAML primary_method = zscore tercih edilir)
   shiny::observe({
     meth <- as.character(input$methods)
     meth <- meth[nzchar(meth)]
@@ -1065,7 +1428,8 @@ server <- function(input, output, session) {
       return()
     }
     cur <- input$heatmap_method
-    sel <- if (!is.null(cur) && cur %in% meth) cur else meth[1]
+    pref <- SigBenchR::prefer_primary_method(meth, primary = "zscore")
+    sel <- if (!is.null(cur) && cur %in% meth) cur else pref
     shiny::updateRadioButtons(
       session, "heatmap_method",
       choices = meth,
@@ -1155,7 +1519,7 @@ server <- function(input, output, session) {
     params$heatmap_method <- if (length(hm_init) >= 1L && hm_init[1] %in% params$methods) {
       hm_init[1]
     } else {
-      params$methods[1]
+      SigBenchR::prefer_primary_method(params$methods, primary = "zscore")
     }
     fs_init <- as.character(params$forest_signature)
     fs_init <- fs_init[nzchar(fs_init)]
@@ -1165,8 +1529,8 @@ server <- function(input, output, session) {
       names(sigs)[1]
     }
 
-    shiny::withProgress(message = "Running benchmark...", value = 0.2, {
-      shiny::incProgress(0.3, detail = "ROC / PR / null")
+    shiny::withProgress(message = "Running benchmark...", value = 0.1, {
+      shiny::incProgress(0.2, detail = "Scoring cohorts (ROC / PR / null)")
       out <- SigBenchR::run_benchmark(
         signatures = sigs,
         datasets = ds,
@@ -1203,7 +1567,7 @@ server <- function(input, output, session) {
     keys <- c(
       "methods", "direction", "coverage_threshold", "sensitivity_threshold",
       "n_boot", "n_perm", "seed",
-      "compute_pr", "compute_null", "sd_handling", "match_expression",
+      "compute_pr", "compute_null", "compute_sd_sensitivity", "sd_handling", "match_expression",
       "datasets", "sig_choice", "custom_genes",
       "custom_genes_up", "custom_genes_down"
     )
@@ -1214,11 +1578,32 @@ server <- function(input, output, session) {
     if (isTRUE(stale_inputs())) {
       shiny::div(
         class = "sb-stale",
-        "Parameters changed — press 'Run analysis' to refresh results."
+        "Parameters changed - press 'Run analysis' to refresh results."
       )
     } else {
       NULL
     }
+  })
+
+  sd_sens_res <- shiny::reactive({
+    shiny::req(results())
+    snap <- results()
+    if (!isTRUE(snap$params$compute_sd_sensitivity)) {
+      return(NULL)
+    }
+    tryCatch(
+      suppressWarnings(
+        SigBenchR::check_sd_sensitivity(
+          signatures = snap$sigs,
+          datasets = snap$datasets,
+          methods = snap$params$methods,
+          direction = snap$params$direction,
+          coverage_threshold = snap$params$coverage_threshold,
+          seed = snap$params$seed
+        )
+      ),
+      error = function(e) NULL
+    )
   })
 
   report_model <- shiny::reactive({
@@ -1249,6 +1634,13 @@ server <- function(input, output, session) {
       ),
       error = function(e) NULL
     )
+    bi_axis <- if (!is.null(input$beyond_inf_axis) &&
+                   length(input$beyond_inf_axis) >= 1L &&
+                   nzchar(as.character(input$beyond_inf_axis)[1])) {
+      as.character(input$beyond_inf_axis)[1]
+    } else {
+      "CD8_T_Cell"
+    }
     bi_ctx <- tryCatch(
       suppressWarnings({
         bi_list <- list()
@@ -1256,7 +1648,7 @@ server <- function(input, output, session) {
           bi_list[[sn]] <- SigBenchR::test_beyond_infiltration(
             datasets = snap$datasets,
             signature = snap$sigs[[sn]],
-            infiltration_axis = "CD8_T_Cell",
+            infiltration_axis = bi_axis,
             method = hm_snap,
             sd_handling = snap$params$sd_handling,
             direction = snap$params$direction
@@ -1273,35 +1665,57 @@ server <- function(input, output, session) {
       params_list = snap_params,
       ref_axes = bio_ctx,
       surv_res = surv_ctx,
-      beyond_inf = bi_ctx
+      beyond_inf = bi_ctx,
+      sd_sens = sd_sens_res(),
+      datasets = snap$datasets
     )
   })
 
+  .sb_welcome_ui <- function() {
+    shiny::div(
+      class = "sb-welcome",
+      shiny::tags$h4("Getting started"),
+      shiny::tags$p(
+        class = "sb-hint",
+        "Recommended defaults are pre-selected (zscore primary, null permutation ON, four ICI cohorts)."
+      ),
+      shiny::tags$ol(
+        shiny::tags$li("Confirm signatures and cohorts on the left (optional custom genes)."),
+        shiny::tags$li("Press \"Run analysis\" (2-3 clicks from a fresh session)."),
+        shiny::tags$li("Read Verdict cards under Summary & Verdicts for actionable conclusions."),
+        shiny::tags$li("Open Cohort & Method Performance or Biological Depth only when you need detail.")
+      )
+    )
+  }
+
+  .sb_alert_notes <- function(items, label = "Analiz Notlar\u0131") {
+    if (length(items) == 0L) return(NULL)
+    is_info <- vapply(items, function(it) {
+      cls <- it$attribs$class
+      if (is.null(cls)) cls <- ""
+      grepl("sb-alert-info", paste(cls, collapse = " "), fixed = TRUE)
+    }, logical(1))
+    n_info <- sum(is_info)
+    n_imp <- length(items) - n_info
+    shiny::tags$details(
+      class = "sb-notes",
+      shiny::tags$summary(
+        sprintf(
+          "%s: %d \u00f6nemli \u2022 %d bilgi \u2014 \u0130ncele \u25be",
+          label, as.integer(n_imp), as.integer(n_info)
+        )
+      ),
+      shiny::div(class = "sb-alert-strip", items)
+    )
+  }
+
   output$kpi_strip <- shiny::renderUI({
     if (is.null(input$run) || identical(as.integer(input$run), 0L)) {
-      return(shiny::div(
-        class = "sb-welcome",
-        shiny::tags$h4("Getting started"),
-        shiny::tags$ol(
-          shiny::tags$li("Select signatures and cohorts on the left (add a custom gene list if needed)."),
-          shiny::tags$li("Set scoring method, signature direction, and SD policy."),
-          shiny::tags$li("Press \"Run analysis\"; KPI cards and tabs fill from the snapshot."),
-          shiny::tags$li("Inspect ROC / Forest, summary subgroups, and DeLong comparisons in their tabs.")
-        )
-      ))
+      return(.sb_welcome_ui())
     }
     snap <- results()
     if (is.null(snap)) {
-      return(shiny::div(
-        class = "sb-welcome",
-        shiny::tags$h4("Getting started"),
-        shiny::tags$ol(
-          shiny::tags$li("Select signatures and cohorts on the left (add a custom gene list if needed)."),
-          shiny::tags$li("Set scoring method, signature direction, and SD policy."),
-          shiny::tags$li("Press \"Run analysis\"; KPI cards and tabs fill from the snapshot."),
-          shiny::tags$li("Inspect ROC / Forest, summary subgroups, and DeLong comparisons in their tabs.")
-        )
-      ))
+      return(.sb_welcome_ui())
     }
 
     m <- report_model()
@@ -1336,18 +1750,68 @@ server <- function(input, output, session) {
       "sb-tier-pill sb-tier-low"
     }
 
-    alert_ui <- if (is.data.frame(alerts) && nrow(alerts) > 0L) {
-      shiny::div(
-        class = "sb-alert-strip",
-        lapply(seq_len(nrow(alerts)), function(i) {
-          cls <- if (identical(alerts$severity[i], "info")) "sb-alert-item sb-alert-info" else "sb-alert-item"
-          shiny::div(
-            class = cls,
-            shiny::tags$strong(paste0("[", alerts$rule_id[i], "] ", alerts$title[i], ": ")),
-            alerts$message[i]
-          )
-        })
+    honesty_items <- list()
+    if (isTRUE(snap$params$compute_null) && !isTRUE(snap$params$match_expression)) {
+      honesty_items[[length(honesty_items) + 1L]] <- shiny::div(
+        class = "sb-alert-item sb-alert-info",
+        shiny::span(class = "sb-rule-id", "NULL-MATCH"),
+        shiny::tags$strong("Expression-matched null is OFF: "),
+        "Null draws are not matched on expression mean x SD. Enable match_expression for stricter calibration on full-transcriptome cohorts."
       )
+    }
+    if (is.data.frame(snap$res) && "background_type" %in% names(snap$res)) {
+      bg <- unique(as.character(snap$res$background_type[
+        !is.na(snap$res$background_type) & nzchar(as.character(snap$res$background_type))
+      ]))
+      if (any(bg %in% c("subsampled_panel_cohort", "partial_ortholog_mapped"))) {
+        honesty_items[[length(honesty_items) + 1L]] <- shiny::div(
+          class = "sb-alert-item sb-alert-info",
+          shiny::span(class = "sb-rule-id", "NULL-UNIVERSE"),
+          shiny::tags$strong("Bundled cohorts are a ~2,800-gene panel: "),
+          "Null calibration here reflects a subsampled panel, not a full transcriptome. Load local full-transcriptome data for broader null universes."
+        )
+      }
+    }
+    na_tbl <- tryCatch(
+      SigBenchR::summarize_expression_missingness(snap$datasets, threshold = 0.05),
+      error = function(e) NULL
+    )
+    if (is.data.frame(na_tbl) && nrow(na_tbl) > 0L && any(na_tbl$flagged %in% TRUE)) {
+      bad <- na_tbl[na_tbl$flagged %in% TRUE, , drop = FALSE]
+      honesty_items[[length(honesty_items) + 1L]] <- shiny::div(
+        class = "sb-alert-item sb-alert-info",
+        shiny::span(class = "sb-rule-id", "EXPR-NA"),
+        shiny::tags$strong("High non-finite expression fraction: "),
+        sprintf(
+          "%s. Scoring uses na.rm; inspect missingness patterns before strong claims.",
+          paste(sprintf("%s (%.1f%%)", bad$cohort, 100 * bad$na_fraction), collapse = "; ")
+        )
+      )
+    }
+
+    alert_items <- list()
+    if (is.data.frame(alerts) && nrow(alerts) > 0L) {
+      alert_items <- lapply(seq_len(nrow(alerts)), function(i) {
+        cls <- if (identical(alerts$severity[i], "info")) "sb-alert-item sb-alert-info" else "sb-alert-item"
+        shiny::div(
+          class = cls,
+          shiny::span(class = "sb-rule-id", alerts$rule_id[i]),
+          shiny::tags$strong(paste0(alerts$title[i], ": ")),
+          alerts$message[i]
+        )
+      })
+    }
+    all_alerts <- c(honesty_items, alert_items)
+    alert_ui <- .sb_alert_notes(all_alerts, label = "Analiz Notlar\u0131")
+
+    narr <- m$tier1$run_narrative
+    narrative_ui <- if (is.list(narr) && length(narr$paragraphs) > 0L) {
+      shiny::div(
+        class = "sb-run-narrative",
+        lapply(narr$paragraphs, function(p) shiny::tags$p(p))
+      )
+    } else if (is.list(narr) && is.character(narr$text) && nzchar(narr$text)) {
+      shiny::div(class = "sb-run-narrative", shiny::tags$p(narr$text))
     } else {
       NULL
     }
@@ -1375,6 +1839,7 @@ server <- function(input, output, session) {
 
     shiny::tagList(
       stage_bar,
+      narrative_ui,
       shiny::div(
         class = "sb-kpi-row",
         shiny::div(
@@ -1394,11 +1859,26 @@ server <- function(input, output, session) {
         ),
         shiny::div(
           class = "sb-kpi",
-          shiny::tags$p(class = "sb-kpi-label", "Evidence tier"),
+          shiny::tags$p(class = "sb-kpi-label", "Priority band"),
           shiny::tags$p(class = "sb-kpi-value", shiny::span(class = tier_cls, tier_txt))
         )
       ),
       alert_ui
+    )
+  })
+
+  output$sig_context_panel <- shiny::renderUI({
+    sel <- as.character(input$sig_choice)
+    lines <- SigBenchR::format_signature_context_lines(sel, include_controls = TRUE)
+    if (length(lines) == 0L) {
+      return(shiny::tags$p(
+        class = "sb-hint",
+        "Select built-in signatures to see short biology notes and known limits."
+      ))
+    }
+    shiny::tags$ul(
+      class = "sb-sig-context",
+      lapply(lines, function(ln) shiny::tags$li(ln))
     )
   })
 
@@ -1513,6 +1993,17 @@ server <- function(input, output, session) {
       NULL
     }
     sig_arg <- if (length(demo_names) > 0L) demo_names else NULL
+    snap <- tryCatch(results(), error = function(e) NULL)
+    prefer_full <- FALSE
+    cohort_n_genes <- NULL
+    if (!is.null(snap) && is.list(snap$datasets)) {
+      prefer_full <- any(vapply(snap$datasets, function(ds) {
+        isFALSE(ds$info$is_subset)
+      }, logical(1)))
+      cohort_n_genes <- vapply(snap$datasets, function(ds) {
+        as.integer(nrow(ds$expr))
+      }, integer(1))
+    }
     code <- tryCatch(
       SigBenchR::generate_r_code(
         signature_name = sig_arg,
@@ -1529,7 +2020,9 @@ server <- function(input, output, session) {
         sd_handling = p$sd_handling,
         match_expression = p$match_expression,
         genes_up = genes_up,
-        genes_down = genes_down
+        genes_down = genes_down,
+        prefer_full = prefer_full,
+        cohort_n_genes = cohort_n_genes
       ),
       error = function(e) paste0("# Could not generate code: ", conditionMessage(e))
     )
@@ -1670,12 +2163,14 @@ server <- function(input, output, session) {
   }
 
   .translate_background_type <- function(bg) {
+    # Keep labels aligned with interpretation_rules.yml gene_background thresholds
     vapply(as.character(bg), function(b) {
       if (is.na(b) || !nzchar(b)) return("Not computed (compute_null = FALSE)")
       switch(
         b,
-        subsampled_panel_cohort = "Subsampled panel cohort (~2,800 genes)",
-        full_transcriptome = "Full transcriptome (>= 5,000 genes)",
+        subsampled_panel_cohort = "Subsampled panel cohort (n < 10,000 genes)",
+        intermediate_gene_background = "Intermediate gene background (10,000-14,999 genes)",
+        full_transcriptome = "Full transcriptome (n >= 15,000 genes)",
         partial_ortholog_subset = "Partial ortholog-mapped subset (restricted background)",
         b
       )
@@ -1747,8 +2242,89 @@ server <- function(input, output, session) {
       }
     }
 
+    skip_sum <- SigBenchR::summarize_skip_reasons(df)
+    if (is.data.frame(skip_sum) && nrow(skip_sum) > 0L) {
+      items[[length(items) + 1L]] <- shiny::div(
+        class = "sb-alert-item",
+        shiny::tags$strong("[SKIPPED] Evaluations skipped: "),
+        paste(
+          sprintf(
+            "%s (n=%d; cohorts: %s)",
+            skip_sum$skip_reason,
+            skip_sum$n_rows,
+            skip_sum$datasets
+          ),
+          collapse = " | "
+        )
+      )
+    }
+
     if (length(items) == 0L) return(NULL)
-    shiny::div(class = "sb-alert-strip", items)
+    .sb_alert_notes(items, label = "Overview alerts")
+  })
+
+  output$verdict_cards <- shiny::renderUI({
+    shiny::req(results())
+    m <- report_model()
+    SigBenchR::render_verdict_cards(m$tier1$signature_cards, glossary = SigBenchR::stat_glossary())
+  })
+
+  output$sd_sensitivity_table <- if (requireNamespace("DT", quietly = TRUE)) {
+    DT::renderDT({
+      shiny::req(results())
+      sd <- sd_sens_res()
+      shiny::validate(shiny::need(
+        is.data.frame(sd) && nrow(sd) > 0L,
+        "SD sensitivity not computed (enable in Advanced settings and re-run)."
+      ))
+      .dt_round(sd)
+    })
+  } else NULL
+  output$sd_sensitivity_fallback <- shiny::renderTable({
+    shiny::req(results())
+    sd <- sd_sens_res()
+    shiny::validate(shiny::need(
+      is.data.frame(sd) && nrow(sd) > 0L,
+      "SD sensitivity not computed."
+    ))
+    sd
+  })
+
+  output$ref_axes_plot <- shiny::renderPlot({
+    shiny::req(results())
+    snap <- results()
+    hm <- .validated_hm_method(snap)
+    ra <- tryCatch(
+      SigBenchR::correlate_reference_axes(
+        datasets = snap$datasets,
+        signatures = snap$sigs,
+        method = hm,
+        sd_handling = snap$params$sd_handling
+      ),
+      error = function(e) NULL
+    )
+    if (!is.data.frame(ra) || nrow(ra) == 0L) {
+      ra <- report_model()$tier2$ref_axes
+    }
+    shiny::validate(shiny::need(
+      is.data.frame(ra) && nrow(ra) > 0L,
+      "Reference-axis correlations unavailable for this snapshot."
+    ))
+    SigBenchR::plot_reference_axes(ra, method = hm)
+  })
+  output$ref_axes_table <- if (requireNamespace("DT", quietly = TRUE)) {
+    DT::renderDT({
+      shiny::req(results())
+      ra <- report_model()$tier2$ref_axes
+      shiny::validate(shiny::need(is.data.frame(ra) && nrow(ra) > 0L, "No reference-axis rows."))
+      .dt_round(ra)
+    })
+  } else NULL
+  output$ref_axes_fallback <- shiny::renderTable({
+    shiny::req(results())
+    ra <- report_model()$tier2$ref_axes
+    shiny::validate(shiny::need(is.data.frame(ra) && nrow(ra) > 0L, "No reference-axis rows."))
+    ra
   })
 
   output$table <- if (requireNamespace("DT", quietly = TRUE)) {
@@ -2133,13 +2709,15 @@ server <- function(input, output, session) {
     shiny::req(results())
     sb <- surv_bench_res()
     if (!is.data.frame(sb) || nrow(sb) == 0L) {
-      return(shiny::div(
-        class = "sb-alert-strip",
-        shiny::div(
-          class = "sb-alert-item sb-alert-info",
-          shiny::tags$strong("[SURVIVAL-DATA] No time-to-event columns in active cohorts: "),
-          "None of the currently selected snapshot cohorts contain overall survival columns (os_time / os_event). Load a cohort with survival follow-up to populate Cox HR (p_adj_bh) and Log-rank (logrank_p_adj_bh) evaluations."
-        )
+      return(.sb_alert_notes(
+        list(
+          shiny::div(
+            class = "sb-alert-item sb-alert-info",
+            shiny::tags$strong("[SURVIVAL-DATA] No time-to-event columns in active cohorts: "),
+            "None of the currently selected snapshot cohorts contain overall survival columns (os_time / os_event). Built-in van_allen_2015 / hugo_2016 / riaz_2017 / gide_2019 matrices ship without OS/PFS; load a cohort with survival follow-up to populate Cox HR (p_adj_bh) and Log-rank (logrank_p_adj_bh) evaluations."
+          )
+        ),
+        label = "Survival alerts"
       ))
     }
     items <- list()
@@ -2155,7 +2733,7 @@ server <- function(input, output, session) {
       )
     }
     if (length(items) == 0L) return(NULL)
-    shiny::div(class = "sb-alert-strip", items)
+    .sb_alert_notes(items, label = "Survival alerts")
   })
 
   output$survival_table <- if (requireNamespace("DT", quietly = TRUE)) {
@@ -2217,9 +2795,22 @@ server <- function(input, output, session) {
     bi_all <- beyond_inf_res()
     pc <- bi_all$per_cohort
     sm <- bi_all$summary
-    if (!is.data.frame(pc) || nrow(pc) == 0L) return(NULL)
+    sk <- bi_all$skipped_cohorts
 
     items <- list()
+    if (is.data.frame(sk) && nrow(sk) > 0L) {
+      items[[length(items) + 1L]] <- shiny::div(
+        class = "sb-alert-item sb-alert-info",
+        shiny::span(class = "sb-rule-id", "BI-SKIP"),
+        shiny::tags$strong("Some cohorts were skipped before beyond-infiltration fitting: "),
+        paste(sprintf("%s (%s)", sk$cohort, sk$reason), collapse = "; ")
+      )
+    }
+    if (!is.data.frame(pc) || nrow(pc) == 0L) {
+      if (length(items) == 0L) return(NULL)
+      return(.sb_alert_notes(items, label = "Beyond-infiltration alerts"))
+    }
+
     if (is.data.frame(sm) && nrow(sm) > 0L && isTRUE(sm$direction_conflict[1])) {
       items[[length(items) + 1L]] <- shiny::div(
         class = "sb-alert-item sb-alert-danger",
@@ -2262,22 +2853,39 @@ server <- function(input, output, session) {
     }
 
     if (length(items) == 0L) return(NULL)
-    shiny::div(class = "sb-alert-strip", items)
+    .sb_alert_notes(items, label = "Beyond-infiltration alerts")
   })
 
-  output$beyond_inf_summary <- shiny::renderText({
-    bi <- beyond_inf_res()$summary
-    if (!is.data.frame(bi) || nrow(bi) == 0L || bi$n_cohorts[1] == 0L) {
-      return("No cohorts with sufficient infiltration & signature genes in snapshot.")
+  output$beyond_inf_summary <- shiny::renderUI({
+    bi <- beyond_inf_res()
+    narr <- SigBenchR::format_beyond_inf_narrative(bi)
+    body <- if (length(narr$paragraphs) > 0L) {
+      lapply(narr$paragraphs, function(p) shiny::tags$p(p))
+    } else {
+      list(shiny::tags$p("No beyond-infiltration summary available for this selection."))
     }
-    sprintf(
-      "Axis: %s | Cohorts: %d | Independent value (BH LRT p_adj < 0.05 & delta > 0): %d/%d | Directional Stouffer p: %.4g (Z = %.2f) | Direction conflict: %s | Mean CV delta-AUC: %.3f",
-      bi$infiltration_axis[1], bi$n_cohorts[1], bi$n_independent[1], bi$n_cohorts[1],
-      bi$combined_lrt_p[1],
-      if ("stouffer_z" %in% names(bi)) bi$stouffer_z[1] else NA_real_,
-      if ("direction_conflict" %in% names(bi) && isTRUE(bi$direction_conflict[1])) "YES (opposite signs across cohorts)" else "No",
-      bi$mean_delta_auc[1]
-    )
+    tech <- if (nzchar(narr$technical_line)) {
+      shiny::tagList(
+        shiny::tags$p(class = "sb-hint", narr$technical_line),
+        shiny::tags$details(
+          class = "sb-acc",
+          shiny::tags$summary("Technical one-liner"),
+          shiny::tags$code(narr$technical_line)
+        )
+      )
+    } else {
+      NULL
+    }
+    skipped <- if (length(narr$skipped_lines) > 0L) {
+      shiny::tags$details(
+        class = "sb-acc",
+        shiny::tags$summary(sprintf("Skipped cohorts (%d)", length(narr$skipped_lines))),
+        shiny::tags$ul(lapply(narr$skipped_lines, function(ln) shiny::tags$li(ln)))
+      )
+    } else {
+      NULL
+    }
+    shiny::div(class = "sb-run-narrative", body, tech, skipped)
   })
 
   output$beyond_inf_plot <- shiny::renderPlot({

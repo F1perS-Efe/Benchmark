@@ -11,8 +11,11 @@ Isimli liste: \code{van_allen_2015}, \code{hugo_2016}, \code{riaz_2017}, \code{g
 data(datasets_ici)
 }
 \description{
-Pre-treatment, hasta basina tek ornek. Genler: demo imza genleri +
-\code{seed = 42} ile orneklenmis tarafsiz null havuzu (~2800 gen/kohort).
+Pre-treatment, hasta basina tek ornek. Paketlenmis katman bir \strong{demo alt
+kumesidir} (\code{info$is_subset = TRUE}, \code{gene_universe = "builtin_demo_subset"},
+~2800 gen/kohort: demo imza genleri + \code{seed = 42} tarafsiz null havuzu).
+Tam transkriptom (~16k-19.5k protein-kodlayan gen) paket disinda yayinlanir;
+\code{fetch_cohort()} / \code{load_cohort(prefer_full = TRUE)} ile onbellege alinir.
 Liu 2019 (cBioPortal) S3 403 nedeniyle dahil edilmedi.
 }
 \details{

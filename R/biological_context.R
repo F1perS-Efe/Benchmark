@@ -2,7 +2,11 @@
 #'
 #' Scores each user signature and each reference axis on the same SD-filtered
 #' samples (`encode_response(...)$kept`), then reports Spearman (or other)
-#' correlations. When `ref_signatures = NULL`, three built-in axes are used:
+#' correlations on **raw** signature scores (no `orient_score()` /
+#' `direction` flip). For `direction = "negative"` panels such as
+#' `Myeloid_Suppression`, a positive correlation with IFN/CD8 axes therefore
+#' means the raw suppressor-gene mean tracks inflammation in bulk RNA-seq.
+#' When `ref_signatures = NULL`, three built-in axes are used:
 #' `IFN_Gamma` (Ayers IFNG6), `Cytotoxicity` (GZMA/GZMB/PRF1), and
 #' `T_Cell_Infiltration` (CD3D/CD3E/CD8A/CD8B).
 #'
@@ -20,7 +24,7 @@
 #'   which `overlap_flag` is set to `TRUE` (default `0.50`).
 #'
 #' @return `data.frame` with columns `cohort`, `signature`, `reference_axis`,
-#'   `cor`, `p_value`, `n_samples`, `normalization`, `jaccard_overlap`,
+#'   `method`, `cor`, `p_value`, `n_samples`, `normalization`, `jaccard_overlap`,
 #'   `overlap_flag`, `overlap_note`.
 #' @export
 correlate_reference_axes <- function(datasets,
@@ -132,6 +136,7 @@ correlate_reference_axes <- function(datasets,
           cohort = ds_name,
           signature = sig_name,
           reference_axis = axis_name,
+          method = as.character(method)[1],
           cor = as.numeric(cor_val),
           p_value = p_val,
           n_samples = as.integer(n_ok),
@@ -150,6 +155,7 @@ correlate_reference_axes <- function(datasets,
       cohort = character(),
       signature = character(),
       reference_axis = character(),
+      method = character(),
       cor = numeric(),
       p_value = numeric(),
       p_adj_bh = numeric(),
@@ -170,7 +176,7 @@ correlate_reference_axes <- function(datasets,
     out$p_adj_bh[ok_p] <- stats::p.adjust(out$p_value[ok_p], method = "BH")
   }
   col_ord <- c(
-    "cohort", "signature", "reference_axis", "cor", "p_value", "p_adj_bh",
+    "cohort", "signature", "reference_axis", "method", "cor", "p_value", "p_adj_bh",
     "n_samples", "normalization", "jaccard_overlap", "overlap_flag", "overlap_note"
   )
   out[, intersect(col_ord, names(out)), drop = FALSE]

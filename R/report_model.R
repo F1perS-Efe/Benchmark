@@ -46,13 +46,17 @@ load_interpretation_rules <- function(rules_path = NULL) {
 #' @param beyond_inf Optional `test_beyond_infiltration()` output (either a
 #'   list with `per_cohort` and `summary` or a named list of such results per
 #'   signature).
+#' @param sd_sens Optional `check_sd_sensitivity()` output `data.frame`.
 #' @param rules_path Optional path to a custom `interpretation_rules.yml`.
+#' @param datasets Optional named dataset list used only for gene-background
+#'   alerts when `results` lacks `cohort_n_genes` / `cohort_is_subset`.
 #'
 #' @return Named list with `tier1` (executive summary, best signature, decision
-#'   cards, deterministic alerts), `tier2` (comparative evidence, clinical
-#'   strata, reference-axis overlap, beyond infiltration, survival), and `tier3`
-#'   (cohort metrics, coverage diagnostics, sensitivity, run parameters, rules
-#'   metadata).
+#'   cards, deterministic alerts, plain-language `run_narrative`), `tier2`
+#'   (comparative evidence, clinical strata, reference-axis overlap, beyond
+#'   infiltration, survival, SD sensitivity), and `tier3`
+#'   (cohort metrics, coverage diagnostics, sensitivity, skip summary, run
+#'   parameters, rules metadata, gene background summary).
 #' @export
 build_report_model <- function(results,
                                summary_tbl = NULL,
@@ -61,7 +65,9 @@ build_report_model <- function(results,
                                ref_axes = NULL,
                                surv_res = NULL,
                                beyond_inf = NULL,
-                               rules_path = NULL) {
+                               sd_sens = NULL,
+                               rules_path = NULL,
+                               datasets = NULL) {
   if (!is.data.frame(results)) {
     stop("`results` must be a data.frame.", call. = FALSE)
   }
@@ -69,18 +75,25 @@ build_report_model <- function(results,
     params_list <- list()
   }
   rules <- load_interpretation_rules(rules_path)
+  primary <- if (!is.null(rules$primary_method)) {
+    as.character(rules$primary_method)[1]
+  } else {
+    "zscore"
+  }
+
+  methods_present <- if ("method" %in% names(results) && nrow(results) > 0L) {
+    unique(as.character(results$method))
+  } else {
+    character(0)
+  }
 
   active_method <- if (!is.null(params_list$heatmap_method) &&
-                       nzchar(as.character(params_list$heatmap_method)[1])) {
+                       nzchar(as.character(params_list$heatmap_method)[1]) &&
+                       as.character(params_list$heatmap_method)[1] %in% methods_present) {
     as.character(params_list$heatmap_method)[1]
-  } else if (!is.null(rules$primary_method) &&
-             "method" %in% names(results) &&
-             rules$primary_method %in% results$method) {
-    as.character(rules$primary_method)[1]
-  } else if ("method" %in% names(results) && nrow(results) > 0L) {
-    as.character(results$method[1])
   } else {
-    "mean"
+    pref <- prefer_primary_method(methods_present, primary = primary)
+    if (length(pref) >= 1L) pref else primary
   }
 
   if (is.null(summary_tbl) && nrow(results) > 0L) {
@@ -92,16 +105,44 @@ build_report_model <- function(results,
     summary_tbl <- data.frame()
   }
 
-  cards <- .build_signature_cards(summary_tbl, rules)
-  best_sig <- .pick_best_signature(cards)
   bi_norm <- .normalize_beyond_inf_for_report(beyond_inf)
+  cards <- .build_signature_cards(summary_tbl, rules)
+  cards <- .enrich_signature_cards(
+    cards = cards,
+    results = results,
+    ref_axes = ref_axes,
+    beyond_inf = bi_norm,
+    sd_sens = sd_sens,
+    rules = rules,
+    active_method = active_method
+  )
+  best_sig <- .pick_best_signature(cards)
+  gene_bg <- .summarize_gene_background(results = results, datasets = datasets)
   alerts <- .evaluate_report_alerts(
     results = results,
     summary_tbl = summary_tbl,
     ref_axes = ref_axes,
     rules = rules,
     surv_res = surv_res,
-    beyond_inf = bi_norm
+    beyond_inf = bi_norm,
+    datasets = datasets,
+    gene_background = gene_bg
+  )
+  skip_summary <- summarize_skip_reasons(results)
+
+  params_for_narrative <- params_list
+  if (is.null(params_for_narrative$heatmap_method) ||
+      !nzchar(as.character(params_for_narrative$heatmap_method)[1])) {
+    params_for_narrative$heatmap_method <- active_method
+  }
+  if (is.null(params_for_narrative$methods) || length(params_for_narrative$methods) == 0L) {
+    params_for_narrative$methods <- methods_present
+  }
+  run_narrative <- format_run_narrative(
+    results = results,
+    params_list = params_for_narrative,
+    best_signature = best_sig,
+    signature_cards = cards
   )
 
   # Tier 2: Comparative evidence & clinical strata
@@ -146,7 +187,8 @@ build_report_model <- function(results,
       active_method = active_method,
       best_signature = best_sig,
       signature_cards = cards,
-      alerts = alerts
+      alerts = alerts,
+      run_narrative = run_narrative
     ),
     tier2 = list(
       summary_tbl = summary_tbl,
@@ -155,12 +197,15 @@ build_report_model <- function(results,
       endpoint_strata = ep_strata,
       ref_axes = ref_axes,
       beyond_infiltration = bi_norm,
-      survival = surv_res
+      survival = surv_res,
+      sd_sensitivity = sd_sens
     ),
     tier3 = list(
       cohort_metrics = results,
       coverage_diagnostics = cov_diag,
       sensitivity = sensitivity_tbl,
+      skip_summary = skip_summary,
+      gene_background = gene_bg,
       run_params = params_list,
       params = params_list,
       rules_meta = list(
@@ -182,26 +227,50 @@ build_report_model <- function(results,
 }
 
 #' @noRd
+.empty_signature_cards <- function() {
+  data.frame(
+    signature = character(),
+    method = character(),
+    k = integer(),
+    auc_re = numeric(),
+    auc_re_ci_low = numeric(),
+    auc_re_ci_high = numeric(),
+    i2_logit = numeric(),
+    priority_tier = character(),
+    rule_id = character(),
+    interpretation = character(),
+    verdict_label = character(),
+    why_text = character(),
+    exploratory_meta = logical(),
+    null_status = character(),
+    null_detail = character(),
+    negctrl_status = character(),
+    negctrl_detail = character(),
+    beyond_inf_status = character(),
+    beyond_inf_detail = character(),
+    sd_sensitive = logical(),
+    sd_status = character(),
+    sd_detail = character(),
+    coverage_warn = logical(),
+    circularity_warn = logical(),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' @noRd
 .build_signature_cards <- function(summary_tbl, rules) {
   if (!is.data.frame(summary_tbl) || nrow(summary_tbl) == 0L) {
-    return(data.frame(
-      signature = character(),
-      method = character(),
-      k = integer(),
-      auc_re = numeric(),
-      auc_re_ci_low = numeric(),
-      auc_re_ci_high = numeric(),
-      i2_logit = numeric(),
-      priority_tier = character(),
-      rule_id = character(),
-      interpretation = character(),
-      stringsAsFactors = FALSE
-    ))
+    return(.empty_signature_cards())
   }
 
   tiers <- rules$evidence_tiers
   k_vec <- if ("n_cohorts" %in% names(summary_tbl)) summary_tbl$n_cohorts else summary_tbl$n_datasets
   i2_vec <- if ("i2_logit" %in% names(summary_tbl)) summary_tbl$i2_logit else rep(NA_real_, nrow(summary_tbl))
+  k_force_expl <- if (!is.null(rules$small_k_meta$max_cohorts_force_exploratory)) {
+    as.integer(rules$small_k_meta$max_cohorts_force_exploratory)[1]
+  } else {
+    2L
+  }
 
   rows <- lapply(seq_len(nrow(summary_tbl)), function(i) {
     sig <- as.character(summary_tbl$signature[i])
@@ -227,11 +296,15 @@ build_report_model <- function(results,
       rule <- tiers$moderate
     } else if (k >= tiers$moderate$min_cohorts &&
                auc_est >= tiers$moderate$min_auc) {
-      # High point AUC (>= 0.60) whose 95% CI crosses below min_ci_low / 0.50:
-      # flag as exploratory rather than none or Medium Priority
       rule <- tiers$moderate
     } else {
       rule <- tiers$none
+    }
+
+    exploratory_meta <- is.finite(k) && k > 0L && k <= k_force_expl
+    # k < 3 can never be confirmatory Strong
+    if (isTRUE(exploratory_meta) && identical(rule$id, tiers$strong$id)) {
+      rule <- tiers$moderate
     }
 
     interp <- .render_rule_template(rule$template, list(
@@ -241,15 +314,46 @@ build_report_model <- function(results,
       ci_low = fmt_num(ci_lo),
       ci_high = fmt_num(ci_hi)
     ))
+    why <- if (!is.null(rule$why_template)) {
+      .render_rule_template(rule$why_template, list(
+        signature = sig,
+        k = k,
+        auc_re = fmt_num(auc_est),
+        ci_low = fmt_num(ci_lo),
+        ci_high = fmt_num(ci_hi)
+      ))
+    } else {
+      interp
+    }
 
     priority_lbl <- as.character(rule$label)
+    verdict_lbl <- if (!is.null(rule$verdict_label)) {
+      as.character(rule$verdict_label)
+    } else {
+      priority_lbl
+    }
     if (identical(rule$id, tiers$moderate$id) &&
         is.finite(ci_lo) && ci_lo <= rules$auc$chance_level) {
       priority_lbl <- "Exploratory Signal (CI crosses 0.50)"
-      interp <- paste0(
-        interp,
+      verdict_lbl <- "Moderate"
+      note_ci <- paste0(
         " Note: 95% CI lower bound (", fmt_num(ci_lo), ") is <= 0.50."
       )
+      interp <- paste0(interp, note_ci)
+      why <- paste0(why, note_ci)
+    }
+    if (isTRUE(exploratory_meta) && !identical(rule$id, tiers$unevaluable$id)) {
+      vk <- .render_rule_template(
+        rules$small_k_meta$very_small_k_template,
+        list(k = k)
+      )
+      priority_lbl <- paste0(priority_lbl, " (k < 3; exploratory meta)")
+      if (!identical(verdict_lbl, "Unevaluable")) {
+        # keep Strong blocked; Moderate/Weak stay but flagged
+        if (identical(verdict_lbl, "Strong")) verdict_lbl <- "Moderate"
+      }
+      interp <- paste0(interp, " ", vk)
+      why <- paste0(why, " ", vk)
     }
 
     data.frame(
@@ -263,6 +367,20 @@ build_report_model <- function(results,
       priority_tier = priority_lbl,
       rule_id = as.character(rule$id),
       interpretation = interp,
+      verdict_label = verdict_lbl,
+      why_text = why,
+      exploratory_meta = isTRUE(exploratory_meta),
+      null_status = NA_character_,
+      null_detail = NA_character_,
+      negctrl_status = NA_character_,
+      negctrl_detail = NA_character_,
+      beyond_inf_status = NA_character_,
+      beyond_inf_detail = NA_character_,
+      sd_sensitive = NA,
+      sd_status = NA_character_,
+      sd_detail = NA_character_,
+      coverage_warn = FALSE,
+      circularity_warn = FALSE,
       stringsAsFactors = FALSE
     )
   })
@@ -286,6 +404,238 @@ build_report_model <- function(results,
   out <- out[ord, , drop = FALSE]
   rownames(out) <- NULL
   out
+}
+
+#' @noRd
+.enrich_signature_cards <- function(cards,
+                                    results,
+                                    ref_axes = NULL,
+                                    beyond_inf = NULL,
+                                    sd_sens = NULL,
+                                    rules,
+                                    active_method) {
+  if (!is.data.frame(cards) || nrow(cards) == 0L) {
+    return(cards)
+  }
+  nc <- rules$null_control
+  ng <- rules$negctrl_comparison
+  bi_rules <- rules$beyond_infiltration
+  sd_rules <- rules$sd_sensitivity
+  fdr_thr <- if (!is.null(nc$fdr_threshold)) as.numeric(nc$fdr_threshold)[1] else 0.05
+  auc_margin <- if (!is.null(ng$auc_margin)) as.numeric(ng$auc_margin)[1] else 0.05
+
+  builtin_all <- tryCatch(
+    get_builtin_signatures(include_controls = TRUE),
+    error = function(e) list()
+  )
+  neg_ctrl_names <- names(builtin_all)[vapply(builtin_all, function(s) {
+    is.list(s) && identical(s$category, "negative_control")
+  }, logical(1))]
+  neg_ctrl_names <- unique(c(
+    neg_ctrl_names,
+    grep("^NegCtrl_|^Random", as.character(cards$signature), value = TRUE)
+  ))
+
+  neg_ref_auc <- NA_real_
+  if (is.data.frame(cards) && length(neg_ctrl_names) > 0L) {
+    neg_rows <- cards[cards$signature %in% neg_ctrl_names & is.finite(cards$auc_re), , drop = FALSE]
+    if (nrow(neg_rows) > 0L) {
+      neg_ref_auc <- stats::median(neg_rows$auc_re)
+    }
+  }
+
+  res_m <- if (is.data.frame(results) && nrow(results) > 0L && "method" %in% names(results)) {
+    results[as.character(results$method) == as.character(active_method), , drop = FALSE]
+  } else {
+    results
+  }
+
+  for (i in seq_len(nrow(cards))) {
+    sig <- as.character(cards$signature[i])
+    is_neg <- sig %in% neg_ctrl_names || grepl("^NegCtrl_|^Random", sig)
+
+    # Coverage
+    cov_warn <- FALSE
+    if (is.data.frame(res_m) && nrow(res_m) > 0L) {
+      sig_rows <- res_m[as.character(res_m$signature) == sig, , drop = FALSE]
+      if (nrow(sig_rows) > 0L) {
+        if ("low_coverage" %in% names(sig_rows)) {
+          cov_warn <- any(sig_rows$low_coverage %in% TRUE, na.rm = TRUE)
+        } else if ("coverage_pct" %in% names(sig_rows) && !is.null(rules$coverage$ok_min_pct)) {
+          cov_warn <- any(
+            is.finite(sig_rows$coverage_pct) &
+              sig_rows$coverage_pct < as.numeric(rules$coverage$ok_min_pct),
+            na.rm = TRUE
+          )
+        }
+      }
+    }
+    cards$coverage_warn[i] <- isTRUE(cov_warn)
+
+    # Circularity
+    circ <- FALSE
+    if (is.data.frame(ref_axes) && nrow(ref_axes) > 0L) {
+      ra <- ref_axes[as.character(ref_axes$signature) == sig, , drop = FALSE]
+      if (nrow(ra) > 0L) {
+        if ("overlap_flag" %in% names(ra)) {
+          circ <- any(ra$overlap_flag %in% TRUE, na.rm = TRUE)
+        } else if ("jaccard_overlap" %in% names(ra)) {
+          thr <- as.numeric(rules$reference_overlap$jaccard_threshold)
+          circ <- any(is.finite(ra$jaccard_overlap) & ra$jaccard_overlap >= thr, na.rm = TRUE)
+        }
+      }
+    }
+    cards$circularity_warn[i] <- isTRUE(circ)
+
+    # Null control: distinguish not-run vs attempted-but-unavailable (all NA)
+    sig_null_rows <- if (is.data.frame(res_m) && nrow(res_m) > 0L) {
+      res_m[as.character(res_m$signature) == sig, , drop = FALSE]
+    } else {
+      data.frame()
+    }
+    has_null_cols <- is.data.frame(sig_null_rows) &&
+      nrow(sig_null_rows) > 0L &&
+      ("null_p" %in% names(sig_null_rows) || "null_p_adj_bh" %in% names(sig_null_rows))
+    finite_adj <- if (has_null_cols && "null_p_adj_bh" %in% names(sig_null_rows)) {
+      sig_null_rows$null_p_adj_bh[is.finite(sig_null_rows$null_p_adj_bh)]
+    } else {
+      numeric(0)
+    }
+    any_null_attempt <- has_null_cols && (
+      ("background_type" %in% names(sig_null_rows) &&
+         any(!is.na(sig_null_rows$background_type) &
+               nzchar(as.character(sig_null_rows$background_type)), na.rm = TRUE)) ||
+        ("universe_size" %in% names(sig_null_rows) &&
+           any(is.finite(sig_null_rows$universe_size), na.rm = TRUE)) ||
+        ("null_p" %in% names(sig_null_rows) &&
+           any(is.finite(sig_null_rows$null_p), na.rm = TRUE))
+    )
+    if (length(finite_adj) > 0L) {
+      best_p <- min(finite_adj, na.rm = TRUE)
+      passed <- is.finite(best_p) && best_p < fdr_thr
+      cards$null_status[i] <- if (passed) nc$pass_label else nc$fail_label
+      tpl <- if (passed) nc$pass_template else nc$fail_template
+      cards$null_detail[i] <- .render_rule_template(tpl, list(
+        null_p_adj = sprintf("%.3g", best_p),
+        fdr_threshold = fdr_thr
+      ))
+    } else if (isTRUE(any_null_attempt)) {
+      cards$null_status[i] <- if (!is.null(nc$unavailable_label)) {
+        as.character(nc$unavailable_label)[1]
+      } else {
+        "Null unavailable"
+      }
+      cards$null_detail[i] <- if (!is.null(nc$unavailable_template)) {
+        as.character(nc$unavailable_template)[1]
+      } else {
+        "Null permutation was attempted but produced no finite p-value (often an insufficient matched background); treat as not computed, not as a pass."
+      }
+    } else {
+      cards$null_status[i] <- nc$not_run_label
+      cards$null_detail[i] <- nc$not_run_template
+    }
+
+    # NegCtrl comparison (skip for NegCtrl rows themselves)
+    if (isTRUE(is_neg)) {
+      cards$negctrl_status[i] <- ng$missing_label
+      cards$negctrl_detail[i] <- "Row is itself a negative-control signature."
+    } else if (!is.finite(neg_ref_auc)) {
+      cards$negctrl_status[i] <- ng$missing_label
+      cards$negctrl_detail[i] <- ng$missing_template
+    } else {
+      delta <- as.numeric(cards$auc_re[i]) - neg_ref_auc
+      passed <- is.finite(delta) && delta >= auc_margin
+      cards$negctrl_status[i] <- if (passed) ng$pass_label else ng$fail_label
+      tpl <- if (passed) ng$pass_template else ng$fail_template
+      cards$negctrl_detail[i] <- .render_rule_template(tpl, list(
+        auc_margin = auc_margin,
+        delta_auc = sprintf("%.3f", delta)
+      ))
+    }
+
+    # Beyond infiltration
+    if (isTRUE(circ)) {
+      cards$beyond_inf_status[i] <- bi_rules$circularity_label
+      cards$beyond_inf_detail[i] <- bi_rules$circularity_template
+    } else if (is.null(beyond_inf) || !is.data.frame(beyond_inf$summary) ||
+               nrow(beyond_inf$summary) == 0L ||
+               !sig %in% as.character(beyond_inf$summary$signature)) {
+      cards$beyond_inf_status[i] <- bi_rules$unevaluable_label
+      cards$beyond_inf_detail[i] <- bi_rules$unevaluable_template
+    } else {
+      sm_bi <- beyond_inf$summary[as.character(beyond_inf$summary$signature) == sig, , drop = FALSE]
+      pc_bi <- if (is.data.frame(beyond_inf$per_cohort)) {
+        beyond_inf$per_cohort[as.character(beyond_inf$per_cohort$signature) == sig, , drop = FALSE]
+      } else {
+        data.frame()
+      }
+      adds <- FALSE
+      if ("adds_independent_value" %in% names(sm_bi)) {
+        adds <- any(sm_bi$adds_independent_value %in% TRUE, na.rm = TRUE)
+      } else if ("min_lrt_p_adj_bh" %in% names(sm_bi)) {
+        adds <- any(is.finite(sm_bi$min_lrt_p_adj_bh) & sm_bi$min_lrt_p_adj_bh < 0.05, na.rm = TRUE)
+      }
+      explor <- FALSE
+      if (nrow(pc_bi) > 0L) {
+        explor <- (("low_epv" %in% names(pc_bi) && any(pc_bi$low_epv %in% TRUE, na.rm = TRUE)) ||
+                     ("high_collinearity" %in% names(pc_bi) && any(pc_bi$high_collinearity %in% TRUE, na.rm = TRUE)) ||
+                     ("exploratory_independent" %in% names(pc_bi) && any(pc_bi$exploratory_independent %in% TRUE, na.rm = TRUE)))
+      }
+      if (isTRUE(adds) && !isTRUE(explor)) {
+        cards$beyond_inf_status[i] <- bi_rules$pass_label
+        cards$beyond_inf_detail[i] <- bi_rules$pass_template
+      } else if (isTRUE(adds) || isTRUE(explor)) {
+        cards$beyond_inf_status[i] <- bi_rules$exploratory_label
+        cards$beyond_inf_detail[i] <- bi_rules$exploratory_template
+      } else {
+        cards$beyond_inf_status[i] <- bi_rules$fail_label
+        cards$beyond_inf_detail[i] <- bi_rules$fail_template
+      }
+    }
+
+    # SD sensitivity
+    if (!is.data.frame(sd_sens) || nrow(sd_sens) == 0L) {
+      cards$sd_sensitive[i] <- NA
+      cards$sd_status[i] <- sd_rules$missing_label
+      cards$sd_detail[i] <- sd_rules$missing_template
+    } else {
+      sd_rows <- sd_sens
+      if ("signature" %in% names(sd_rows)) {
+        sd_rows <- sd_rows[as.character(sd_rows$signature) == sig, , drop = FALSE]
+      }
+      if ("method" %in% names(sd_rows)) {
+        sd_rows <- sd_rows[as.character(sd_rows$method) == as.character(active_method), , drop = FALSE]
+      }
+      if (nrow(sd_rows) == 0L || !"sd_sensitive" %in% names(sd_rows)) {
+        cards$sd_sensitive[i] <- NA
+        cards$sd_status[i] <- sd_rules$missing_label
+        cards$sd_detail[i] <- sd_rules$missing_template
+      } else {
+        sens_flag <- any(sd_rows$sd_sensitive %in% TRUE, na.rm = TRUE)
+        cards$sd_sensitive[i] <- sens_flag
+        cards$sd_status[i] <- if (sens_flag) sd_rules$fail_label else sd_rules$pass_label
+        cards$sd_detail[i] <- if (sens_flag) sd_rules$fail_template else sd_rules$pass_template
+      }
+    }
+
+    # Downgrade verdict confidence when null fails or NegCtrl parity fails
+    if (!isTRUE(is_neg) && identical(cards$rule_id[i], "E1_STRONG")) {
+      if (identical(cards$null_status[i], nc$fail_label) ||
+          identical(cards$negctrl_status[i], ng$fail_label)) {
+        cards$rule_id[i] <- "E2_MODERATE"
+        cards$verdict_label[i] <- "Moderate"
+        cards$priority_tier[i] <- paste0(
+          rules$evidence_tiers$moderate$label,
+          " (negative-control check)"
+        )
+        cards$why_text[i] <- paste(
+          cards$why_text[i],
+          "Downgraded because null and/or NegCtrl checks did not support a Strong claim."
+        )
+      }
+    }
+  }
+  cards
 }
 
 #' @noRd
@@ -340,17 +690,22 @@ build_report_model <- function(results,
   if (is.list(beyond_inf) && all(c("per_cohort", "summary") %in% names(beyond_inf))) {
     pc <- beyond_inf$per_cohort
     sm <- beyond_inf$summary
+    sk <- beyond_inf$skipped_cohorts
     if (is.data.frame(pc) && nrow(pc) > 0L && !"signature" %in% names(pc)) {
       pc$signature <- if (!is.null(beyond_inf$signature)) as.character(beyond_inf$signature)[1] else "Selected"
     }
     if (is.data.frame(sm) && nrow(sm) > 0L && !"signature" %in% names(sm)) {
       sm$signature <- if (!is.null(beyond_inf$signature)) as.character(beyond_inf$signature)[1] else "Selected"
     }
-    return(list(per_cohort = pc, summary = sm))
+    if (!is.data.frame(sk)) {
+      sk <- data.frame(cohort = character(), reason = character(), stringsAsFactors = FALSE)
+    }
+    return(list(per_cohort = pc, summary = sm, skipped_cohorts = sk))
   }
   if (is.list(beyond_inf) && length(beyond_inf) > 0L) {
     pc_list <- list()
     sm_list <- list()
+    sk_list <- list()
     for (nm in names(beyond_inf)) {
       item <- beyond_inf[[nm]]
       if (is.list(item) && all(c("per_cohort", "summary") %in% names(item))) {
@@ -364,13 +719,24 @@ build_report_model <- function(results,
           df_s$signature <- nm
           sm_list[[length(sm_list) + 1L]] <- df_s
         }
+        if (is.data.frame(item$skipped_cohorts) && nrow(item$skipped_cohorts) > 0L) {
+          df_k <- item$skipped_cohorts
+          df_k$signature <- nm
+          sk_list[[length(sk_list) + 1L]] <- df_k
+        }
       }
     }
     pc_all <- if (length(pc_list) > 0L) do.call(rbind, pc_list) else data.frame()
     sm_all <- if (length(sm_list) > 0L) do.call(rbind, sm_list) else data.frame()
+    sk_all <- if (length(sk_list) > 0L) {
+      do.call(rbind, sk_list)
+    } else {
+      data.frame(cohort = character(), reason = character(), stringsAsFactors = FALSE)
+    }
     rownames(pc_all) <- NULL
     rownames(sm_all) <- NULL
-    return(list(per_cohort = pc_all, summary = sm_all))
+    rownames(sk_all) <- NULL
+    return(list(per_cohort = pc_all, summary = sm_all, skipped_cohorts = sk_all))
   }
   NULL
 }
@@ -381,7 +747,9 @@ build_report_model <- function(results,
                                     ref_axes,
                                     rules,
                                     surv_res = NULL,
-                                    beyond_inf = NULL) {
+                                    beyond_inf = NULL,
+                                    datasets = NULL,
+                                    gene_background = NULL) {
   alerts <- list()
   add_alert <- function(rule, vals, metric_val) {
     alerts[[length(alerts) + 1L]] <<- data.frame(
@@ -440,6 +808,42 @@ build_report_model <- function(results,
     n_low <- sum(low_mask, na.rm = TRUE)
     if (n_low > 0L) {
       add_alert(rules$coverage$low_rule, list(n_low_cov = n_low), as.character(n_low))
+    }
+    # Critical chemokine source gaps (e.g. van_allen_2015 missing CCL3/4/5/18)
+    if ("missing_genes" %in% names(results) && is.list(rules$source_gene_gap)) {
+      crit_raw <- rules$source_gene_gap$critical_missing
+      if (is.null(crit_raw)) crit_raw <- character(0)
+      crit <- toupper(as.character(crit_raw))
+      crit <- crit[nzchar(crit)]
+      if (length(crit) > 0L) {
+        miss_hits <- character(0)
+        for (i in which(!is.na(results$missing_genes) & nzchar(as.character(results$missing_genes)))) {
+          mg <- toupper(trimws(unlist(strsplit(as.character(results$missing_genes[i]), ",", fixed = TRUE))))
+          hit <- intersect(crit, mg)
+          if (length(hit) > 0L) {
+            miss_hits <- c(miss_hits, sprintf(
+              "%s/%s:%s",
+              as.character(results$dataset[i]),
+              as.character(results$signature[i]),
+              paste(hit, collapse = "+")
+            ))
+          }
+        }
+        if (length(miss_hits) > 0L && is.list(rules$source_gene_gap$rule)) {
+          uniq_genes <- unique(unlist(strsplit(gsub("^.*:", "", miss_hits), "\\+")))
+          add_alert(
+            rules$source_gene_gap$rule,
+            list(missing_genes = paste(uniq_genes, collapse = ", ")),
+            paste(unique(miss_hits), collapse = "; ")
+          )
+        }
+      }
+    }
+    # Myeloid bulk caveat when that signature is present
+    if ("signature" %in% names(results) &&
+        any(as.character(results$signature) == "Myeloid_Suppression", na.rm = TRUE) &&
+        is.list(rules$myeloid_bulk_caveat) && is.list(rules$myeloid_bulk_caveat$rule)) {
+      add_alert(rules$myeloid_bulk_caveat$rule, list(), "Myeloid_Suppression")
     }
   }
 
@@ -585,6 +989,53 @@ build_report_model <- function(results,
     )
   }
 
+  # 10) Gene background / transcriptome completeness
+  bg <- gene_background
+  if (is.null(bg)) {
+    bg <- .summarize_gene_background(results = results, datasets = datasets)
+  }
+  bg_rules <- rules$gene_background
+  if (is.data.frame(bg) && nrow(bg) > 0L && is.list(bg_rules)) {
+    thr <- .gene_bg_thresholds()
+    narrow_max <- thr$narrow_max
+    full_min <- thr$full_min
+    narrow_rows <- bg[
+      (isTRUE(bg$is_subset) | (!is.na(bg$n_genes) & bg$n_genes < narrow_max)),
+      ,
+      drop = FALSE
+    ]
+    if (nrow(narrow_rows) > 0L && is.list(bg_rules$narrow_rule)) {
+      n_show <- paste(unique(sprintf(
+        "%s=%s",
+        narrow_rows$cohort,
+        ifelse(is.na(narrow_rows$n_genes), "NA", as.character(narrow_rows$n_genes))
+      )), collapse = "; ")
+      n_genes_txt <- paste(unique(stats::na.omit(as.integer(narrow_rows$n_genes))), collapse = "/")
+      if (!nzchar(n_genes_txt)) n_genes_txt <- "unknown"
+      add_alert(
+        bg_rules$narrow_rule,
+        list(n_genes = n_genes_txt),
+        n_show
+      )
+    }
+    full_rows <- bg[
+      !is.na(bg$n_genes) &
+        bg$n_genes >= full_min &
+        !isTRUE(bg$is_subset),
+      ,
+      drop = FALSE
+    ]
+    # Only emit full-background quality note when no narrow cohorts are present
+    if (nrow(full_rows) > 0L && nrow(narrow_rows) == 0L && is.list(bg_rules$full_rule)) {
+      n_genes_txt <- paste(unique(as.integer(full_rows$n_genes)), collapse = "/")
+      add_alert(
+        bg_rules$full_rule,
+        list(n_genes = n_genes_txt),
+        n_genes_txt
+      )
+    }
+  }
+
   if (length(alerts) == 0L) {
     return(data.frame(
       rule_id = character(),
@@ -596,4 +1047,114 @@ build_report_model <- function(results,
     ))
   }
   do.call(rbind, alerts)
+}
+
+#' Build per-cohort gene-background summary for reports
+#'
+#' Prefers `cohort_n_genes` / `cohort_is_subset` columns on `results`. Falls
+#' back to inspecting `datasets` matrices. Does **not** use registry YAML
+#' `n_genes` alone, so a full-transcriptome run is not mislabeled as a subset.
+#'
+#' @noRd
+.summarize_gene_background <- function(results, datasets = NULL) {
+  empty <- data.frame(
+    cohort = character(),
+    n_genes = integer(),
+    is_subset = logical(),
+    tier = character(),
+    gene_universe = character(),
+    stringsAsFactors = FALSE
+  )
+  out <- list()
+
+  if (is.data.frame(results) && nrow(results) > 0L && "dataset" %in% names(results)) {
+    ds_names <- unique(as.character(results$dataset))
+    for (nm in ds_names) {
+      sub <- results[results$dataset == nm, , drop = FALSE]
+      n_g <- if ("cohort_n_genes" %in% names(sub) && any(is.finite(sub$cohort_n_genes))) {
+        as.integer(sub$cohort_n_genes[which(is.finite(sub$cohort_n_genes))[1]])
+      } else {
+        NA_integer_
+      }
+      is_sub <- if ("cohort_is_subset" %in% names(sub) && any(!is.na(sub$cohort_is_subset))) {
+        isTRUE(sub$cohort_is_subset[which(!is.na(sub$cohort_is_subset))[1]])
+      } else {
+        NA
+      }
+      gene_univ <- NA_character_
+      if (is.list(datasets) && nm %in% names(datasets)) {
+        ds <- datasets[[nm]]
+        if (is.na(n_g) && !is.null(ds$expr)) {
+          n_g <- as.integer(nrow(ds$expr))
+        }
+        if (is.na(is_sub) && !is.null(ds$info$is_subset)) {
+          is_sub <- isTRUE(ds$info$is_subset)
+        }
+        if (!is.null(ds$info$gene_universe)) {
+          gene_univ <- as.character(ds$info$gene_universe)[1]
+        }
+      }
+      if (is.na(is_sub) && is.finite(n_g)) {
+        is_sub <- .is_narrow_gene_background(n_g, is_subset = FALSE)
+      }
+      bg_cls <- .classify_gene_background(n_g, is_subset = is_sub)
+      tier <- if (isTRUE(is_sub)) {
+        "builtin_subset"
+      } else if (identical(bg_cls, "full_transcriptome")) {
+        "full_transcriptome"
+      } else if (identical(bg_cls, "intermediate_gene_background")) {
+        "intermediate"
+      } else {
+        "unknown"
+      }
+      out[[length(out) + 1L]] <- data.frame(
+        cohort = nm,
+        n_genes = n_g,
+        is_subset = is_sub,
+        tier = tier,
+        gene_universe = if (is.na(gene_univ)) "" else gene_univ,
+        stringsAsFactors = FALSE
+      )
+    }
+  } else if (is.list(datasets) && length(datasets) > 0L) {
+    for (nm in names(datasets)) {
+      ds <- datasets[[nm]]
+      n_g <- as.integer(nrow(ds$expr))
+      is_sub <- if (!is.null(ds$info$is_subset)) {
+        isTRUE(ds$info$is_subset)
+      } else {
+        .is_narrow_gene_background(n_g, is_subset = FALSE)
+      }
+      gene_univ <- if (!is.null(ds$info$gene_universe)) {
+        as.character(ds$info$gene_universe)[1]
+      } else {
+        ""
+      }
+      bg_cls <- .classify_gene_background(n_g, is_subset = is_sub)
+      tier <- if (isTRUE(is_sub)) {
+        "builtin_subset"
+      } else if (identical(bg_cls, "full_transcriptome")) {
+        "full_transcriptome"
+      } else if (identical(bg_cls, "intermediate_gene_background")) {
+        "intermediate"
+      } else {
+        "unknown"
+      }
+      out[[length(out) + 1L]] <- data.frame(
+        cohort = nm,
+        n_genes = n_g,
+        is_subset = is_sub,
+        tier = tier,
+        gene_universe = gene_univ,
+        stringsAsFactors = FALSE
+      )
+    }
+  }
+
+  if (length(out) == 0L) {
+    return(empty)
+  }
+  res <- do.call(rbind, out)
+  rownames(res) <- NULL
+  res
 }

@@ -40,13 +40,17 @@ which \code{overlap_flag} is set to \code{TRUE} (default \code{0.50}).}
 }
 \value{
 \code{data.frame} with columns \code{cohort}, \code{signature}, \code{reference_axis},
-\code{cor}, \code{p_value}, \code{n_samples}, \code{normalization}, \code{jaccard_overlap},
+\code{method}, \code{cor}, \code{p_value}, \code{n_samples}, \code{normalization}, \code{jaccard_overlap},
 \code{overlap_flag}, \code{overlap_note}.
 }
 \description{
 Scores each user signature and each reference axis on the same SD-filtered
 samples (\code{encode_response(...)$kept}), then reports Spearman (or other)
-correlations. When \code{ref_signatures = NULL}, three built-in axes are used:
+correlations on \strong{raw} signature scores (no \code{orient_score()} /
+\code{direction} flip). For \code{direction = "negative"} panels such as
+\code{Myeloid_Suppression}, a positive correlation with IFN/CD8 axes therefore
+means the raw suppressor-gene mean tracks inflammation in bulk RNA-seq.
+When \code{ref_signatures = NULL}, three built-in axes are used:
 \code{IFN_Gamma} (Ayers IFNG6), \code{Cytotoxicity} (GZMA/GZMB/PRF1), and
 \code{T_Cell_Infiltration} (CD3D/CD3E/CD8A/CD8B).
 }

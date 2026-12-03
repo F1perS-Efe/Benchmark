@@ -19,3 +19,4 @@
 ^sigbenchr_audit\.zip$
 ^docs$
 ^sigbenchr_demo_report\.html$
+^tmp_check

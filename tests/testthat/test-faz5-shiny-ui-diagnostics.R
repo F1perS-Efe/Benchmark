@@ -60,6 +60,11 @@ test_that("5.2: Shiny server exposes Phase 4 diagnostic columns, human-readable 
   skip_if_not_installed("shiny")
   skip_if_not_installed("pROC")
 
+  # Isolate from any real full-transcriptome cache so this asserts the
+  # bundled demo subset / subsampled_panel_cohort alert path.
+  cache_dir <- withr::local_tempdir("sigbenchr-faz5-cache-")
+  withr::local_envvar(c(SIGBENCHR_CACHE_DIR = cache_dir))
+
   env <- .faz5_load_app_env()
   ui_html <- as.character(env$ui)
 
@@ -132,7 +137,10 @@ test_that("5.2: Shiny server exposes Phase 4 diagnostic columns, human-readable 
     expect_true(all(nzchar(bi_fmt$analysis_status_explanation)))
 
     # Beyond Infiltration summary reports directional Stouffer p and direction conflict status
-    bi_sum_txt <- output$beyond_inf_summary
+    bi_sum_txt <- paste(as.character(output$beyond_inf_summary$html), collapse = " ")
+    if (!nzchar(bi_sum_txt)) {
+      bi_sum_txt <- paste(as.character(output$beyond_inf_summary), collapse = " ")
+    }
     expect_true(grepl("Directional Stouffer p:", bi_sum_txt, fixed = TRUE))
     expect_true(grepl("Direction conflict:", bi_sum_txt, fixed = TRUE))
   })

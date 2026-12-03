@@ -219,9 +219,42 @@ export_manifest <- function(manifest, path, format = c("json", "yaml")) {
       } else {
         character(0)
       }
+      n_genes <- as.integer(nrow(ds$expr))
+      is_sub <- if (!is.null(ds$info$is_subset)) {
+        isTRUE(ds$info$is_subset)
+      } else {
+        .is_narrow_gene_background(n_genes, is_subset = FALSE)
+      }
+      gene_univ <- if (!is.null(ds$info$gene_universe) &&
+                       nzchar(as.character(ds$info$gene_universe)[1])) {
+        as.character(ds$info$gene_universe)[1]
+      } else if (isTRUE(is_sub)) {
+        "builtin_demo_subset"
+      } else {
+        "HGNC_protein_coding"
+      }
+      ann_ver <- if (!is.null(ds$info$annotation_version)) {
+        as.character(ds$info$annotation_version)[1]
+      } else {
+        ""
+      }
+      bg_cls <- .classify_gene_background(n_genes, is_subset = is_sub)
+      tier <- if (isTRUE(is_sub)) {
+        "builtin_subset"
+      } else if (identical(bg_cls, "full_transcriptome")) {
+        "full_transcriptome"
+      } else if (identical(bg_cls, "intermediate_gene_background")) {
+        "intermediate"
+      } else {
+        "local"
+      }
       out[[nm]] <- list(
         n_samples = as.integer(ncol(ds$expr)),
-        n_genes = as.integer(nrow(ds$expr)),
+        n_genes = n_genes,
+        tier = tier,
+        is_subset = is_sub,
+        gene_universe = gene_univ,
+        annotation_version = ann_ver,
         sample_ids_md5 = .md5_string(paste(sids, collapse = ",")),
         genes_md5 = .md5_string(paste(gids, collapse = ",")),
         expr_values_md5 = .md5_string(expr_str),
@@ -245,8 +278,39 @@ export_manifest <- function(manifest, path, format = c("json", "yaml")) {
     }
     norm_val <- if ("normalization" %in% names(sub)) as.character(sub$normalization[1]) else NA_character_
     scale_val <- if ("scale" %in% names(sub)) as.character(sub$scale[1]) else NA_character_
+    n_genes <- if ("cohort_n_genes" %in% names(sub) && any(is.finite(sub$cohort_n_genes))) {
+      as.integer(sub$cohort_n_genes[which(is.finite(sub$cohort_n_genes))[1]])
+    } else {
+      NA_integer_
+    }
+    is_sub <- if ("cohort_is_subset" %in% names(sub) && any(!is.na(sub$cohort_is_subset))) {
+      isTRUE(sub$cohort_is_subset[which(!is.na(sub$cohort_is_subset))[1]])
+    } else if (is.finite(n_genes)) {
+      .is_narrow_gene_background(n_genes, is_subset = FALSE)
+    } else {
+      NA
+    }
+    bg_cls <- if (is.finite(n_genes)) {
+      .classify_gene_background(n_genes, is_subset = is_sub)
+    } else {
+      NA_character_
+    }
+    tier <- if (isTRUE(is_sub)) {
+      "builtin_subset"
+    } else if (identical(bg_cls, "full_transcriptome")) {
+      "full_transcriptome"
+    } else if (identical(bg_cls, "intermediate_gene_background")) {
+      "intermediate"
+    } else {
+      "unknown"
+    }
     out[[nm]] <- list(
       n_samples = n_val,
+      n_genes = n_genes,
+      tier = tier,
+      is_subset = is_sub,
+      gene_universe = if (isTRUE(is_sub)) "builtin_demo_subset" else "",
+      annotation_version = "",
       normalization = norm_val,
       scale = scale_val
     )

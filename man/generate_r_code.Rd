@@ -7,7 +7,7 @@
 generate_r_code(
   signature_name = "Cytokine-5",
   genes = NULL,
-  methods = c("mean", "zscore"),
+  methods = c("zscore", "mean"),
   direction = "<",
   coverage_threshold = 0.7,
   n_boot = 200L,
@@ -15,12 +15,14 @@ generate_r_code(
   seed = 42L,
   dataset_names = c("demo_A", "demo_B"),
   compute_pr = TRUE,
-  compute_null = FALSE,
+  compute_null = TRUE,
   sd_handling = "exclude",
   match_expression = FALSE,
   genes_up = NULL,
   genes_down = NULL,
-  weights = NULL
+  weights = NULL,
+  prefer_full = FALSE,
+  cohort_n_genes = NULL
 )
 }
 \arguments{
@@ -64,6 +66,14 @@ signed custom signatures; mutually exclusive with \code{genes}).}
 
 \item{weights}{Optional named numeric vector of continuous gene weights for
 a weighted linear custom signature.}
+
+\item{prefer_full}{If \code{TRUE} and all \code{dataset_names} are ICI cohorts, emit
+\code{load_cohort(..., prefer_full = TRUE, allow_subset_fallback = FALSE)} plus
+a \code{fetch_all_cohorts()} comment. Default \code{FALSE} keeps the historical
+\code{data(datasets_ici)} path for backward-compatible tests.}
+
+\item{cohort_n_genes}{Optional named integer vector of gene counts per cohort
+(written as comments when supplied).}
 }
 \value{
 A single character string of R code separated by \verb{\\n}.

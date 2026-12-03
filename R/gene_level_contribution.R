@@ -244,7 +244,10 @@ plot_gene_contributions <- function(contrib, top_n = 25L) {
     ) +
     ggplot2::geom_point(size = 3) +
     ggplot2::scale_color_manual(
-      values = c("Driver (delta > 0)" = "#0F3D5E", "Noise / Redundant (delta <= 0)" = "#B91C1C"),
+      values = c(
+        "Driver (delta > 0)" = unname(sigbenchr_palette()[["driver"]]),
+        "Noise / Redundant (delta <= 0)" = unname(sigbenchr_palette()[["noise"]])
+      ),
       name = "Contribution"
     ) +
     ggplot2::labs(
@@ -253,7 +256,7 @@ plot_gene_contributions <- function(contrib, top_n = 25L) {
       y = NULL,
       caption = "Positive delta-AUC: removing gene lowers AUC (signal driver). Negative: removing gene improves AUC."
     ) +
-    ggplot2::theme_minimal(base_size = 11)
+    theme_sigbenchr(base_size = 11)
 }
 
 #' Curated immuno-oncology gene-to-axis annotation lookup

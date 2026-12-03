@@ -29,7 +29,10 @@
 #' - Cross-cohort synthesis uses sample-size weighted **directional Stouffer Z**
 #'   (`combined_lrt_p`, `stouffer_z`, `direction_conflict`) so opposite-direction
 #'   cohort effects cancel rather than reinforcing into a false-positive Fisher
-#'   p-value.
+#'   p-value. Cohort signs come from adjusted logistic **`beta_adjusted`**, not
+#'   from CV `delta_auc_combined`; when those disagree,
+#'   `delta_auc_sign_conflict` is `TRUE` on the summary (and per-cohort
+#'   `beta_delta_sign_conflict` flags the cell).
 #' - Reports events-per-variable (`epv = min(n_pos, n_neg) / 2`), variance
 #'   inflation factor (`vif = 1 / (1 - r^2)`), `high_collinearity` (`vif >= 5`),
 #'   `low_epv` (`epv < 5`), and `analysis_status`.
@@ -52,10 +55,11 @@
 #' @param n_repeats Number of repeated stratified CV splits. Default `5L`.
 #' @param seed RNG seed for CV fold splits (`withr::with_seed()`). Default `42L`.
 #'
-#' @return A list with `per_cohort` (`data.frame`) and `summary` (`data.frame`
+#' @return A list with `per_cohort` (`data.frame`), `summary` (`data.frame`
 #'   with `n_cohorts`, `n_independent`, `combined_lrt_p`, `fisher_omnibus_p`,
 #'   `stouffer_z`, `direction_conflict`, `min_lrt_p_adj_bh`, `median_lrt_p`,
-#'   `mean_delta_auc`).
+#'   `mean_delta_auc`), and `skipped_cohorts` (`data.frame` with `cohort` /
+#'   `reason` for cohorts dropped before estimation).
 #' @export
 test_beyond_infiltration <- function(datasets,
                                      signature,
@@ -87,6 +91,16 @@ test_beyond_infiltration <- function(datasets,
 
   rows <- list()
   row_i <- 0L
+  skipped_rows <- list()
+  skip_i <- 0L
+  record_skip <- function(cohort, reason) {
+    skip_i <<- skip_i + 1L
+    skipped_rows[[skip_i]] <<- data.frame(
+      cohort = as.character(cohort)[1],
+      reason = as.character(reason)[1],
+      stringsAsFactors = FALSE
+    )
+  }
 
   for (ds_name in names(datasets)) {
     prep <- tryCatch(
@@ -108,6 +122,7 @@ test_beyond_infiltration <- function(datasets,
         conditionMessage(prep),
         call. = FALSE
       )
+      record_skip(ds_name, paste0("preparation_failed: ", conditionMessage(prep)))
       next
     }
     expr_full <- prep$expr_kept
@@ -131,12 +146,14 @@ test_beyond_infiltration <- function(datasets,
     )
     if (isTRUE(s_sig$skipped) || isTRUE(s_inf$skipped) ||
         is.null(s_sig$scores) || is.null(s_inf$scores)) {
+      record_skip(ds_name, "signature_or_infiltration_score_unavailable")
       next
     }
 
     common <- intersect(names(s_sig$scores), names(s_inf$scores))
     common <- intersect(common, names(y_kept))
     if (length(common) < 8L) {
+      record_skip(ds_name, "too_few_overlapping_samples")
       next
     }
 
@@ -145,6 +162,7 @@ test_beyond_infiltration <- function(datasets,
     resp <- as.integer(y_kept[common])
     ok <- is.finite(x_sig) & is.finite(x_inf) & !is.na(resp)
     if (sum(ok) < 8L || length(unique(resp[ok])) < 2L) {
+      record_skip(ds_name, "too_few_finite_samples_or_single_class")
       next
     }
 
@@ -154,6 +172,7 @@ test_beyond_infiltration <- function(datasets,
     resp <- resp[ok]
     if (!is.finite(stats::sd(x_sig)) || stats::sd(x_sig) == 0 ||
         !is.finite(stats::sd(x_inf)) || stats::sd(x_inf) == 0) {
+      record_skip(ds_name, "zero_variance_signature_or_infiltration_score")
       next
     }
 
@@ -214,6 +233,7 @@ test_beyond_infiltration <- function(datasets,
       error = function(e) NULL
     )
     if (is.null(fit_res)) {
+      record_skip(ds_name, "glm_fit_failed")
       next
     }
     sep_warn <- any(grepl("fitted probabilities numerically 0 or 1|did not converge", warn_msgs, ignore.case = TRUE))
@@ -286,6 +306,14 @@ test_beyond_infiltration <- function(datasets,
     )
   }
 
+  skipped_cohorts <- if (length(skipped_rows) > 0L) {
+    out_sk <- do.call(rbind, skipped_rows)
+    rownames(out_sk) <- NULL
+    out_sk
+  } else {
+    .empty_beyond_inf_skipped()
+  }
+
   if (length(rows) == 0L) {
     empty_pc <- data.frame(
       cohort = character(), n = integer(), n_pos = integer(), n_neg = integer(),
@@ -303,6 +331,7 @@ test_beyond_infiltration <- function(datasets,
       analysis_status = character(),
       adds_independent_value = logical(),
       exploratory_independent = logical(),
+      beta_delta_sign_conflict = logical(),
       stringsAsFactors = FALSE
     )
     empty_sm <- data.frame(
@@ -313,13 +342,19 @@ test_beyond_infiltration <- function(datasets,
       combined_lrt_p = NA_real_,
       fisher_omnibus_p = NA_real_,
       stouffer_z = NA_real_,
+      stouffer_sign_source = "beta_adjusted",
       direction_conflict = FALSE,
+      delta_auc_sign_conflict = FALSE,
       min_lrt_p_adj_bh = NA_real_,
       median_lrt_p = NA_real_,
       mean_delta_auc = NA_real_,
       stringsAsFactors = FALSE
     )
-    return(list(per_cohort = empty_pc, summary = empty_sm))
+    return(list(
+      per_cohort = empty_pc,
+      summary = empty_sm,
+      skipped_cohorts = skipped_cohorts
+    ))
   }
 
   pc <- do.call(rbind, rows)
@@ -364,6 +399,12 @@ test_beyond_infiltration <- function(datasets,
   stouffer_z <- NA_real_
   dir_p <- NA_real_
   dir_conflict <- FALSE
+  # Per-cohort beta vs CV delta_auc sign conflicts (Stouffer uses beta)
+  pc$beta_delta_sign_conflict <- is.finite(pc$beta_adjusted) &
+    is.finite(pc$delta_auc_combined) &
+    (sign(pc$beta_adjusted) != sign(pc$delta_auc_combined)) &
+    (pc$beta_adjusted != 0) &
+    (pc$delta_auc_combined != 0)
   if (any(valid_meta)) {
     p_m <- pmin(pmax(pc$lrt_p[valid_meta], 1e-300), 1 - 1e-16)
     b_m <- pc$beta_adjusted[valid_meta]
@@ -381,6 +422,7 @@ test_beyond_infiltration <- function(datasets,
     dir_p <- fisher_p
   }
 
+  mean_delta <- if (length(d_ok) > 0L) mean(d_ok) else NA_real_
   sm <- data.frame(
     infiltration_axis = as.character(infiltration_axis)[1],
     method = as.character(method)[1],
@@ -389,14 +431,157 @@ test_beyond_infiltration <- function(datasets,
     combined_lrt_p = as.numeric(dir_p),
     fisher_omnibus_p = as.numeric(fisher_p),
     stouffer_z = as.numeric(stouffer_z),
+    stouffer_sign_source = "beta_adjusted",
     direction_conflict = isTRUE(dir_conflict),
+    delta_auc_sign_conflict = any(pc$beta_delta_sign_conflict %in% TRUE, na.rm = TRUE),
     min_lrt_p_adj_bh = if (length(bh_ok) > 0L) min(bh_ok) else NA_real_,
     median_lrt_p = if (length(lrt_ok) > 0L) stats::median(lrt_ok) else NA_real_,
-    mean_delta_auc = if (length(d_ok) > 0L) mean(d_ok) else NA_real_,
+    mean_delta_auc = mean_delta,
     stringsAsFactors = FALSE
   )
 
-  list(per_cohort = pc, summary = sm)
+  list(
+    per_cohort = pc,
+    summary = sm,
+    skipped_cohorts = skipped_cohorts
+  )
+}
+
+#' @noRd
+.empty_beyond_inf_skipped <- function() {
+  data.frame(
+    cohort = character(),
+    reason = character(),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Plain-language summary for beyond-infiltration results
+#'
+#' @param bi Result list from [test_beyond_infiltration()] (or a normalized
+#'   report object with `summary` / `per_cohort` / optional `skipped_cohorts`).
+#'
+#' @return Named list with `paragraphs` (character), `technical_line`
+#'   (character), `skipped_lines` (character), and `text` (joined paragraphs).
+#' @export
+format_beyond_inf_narrative <- function(bi) {
+  empty <- list(
+    paragraphs = character(0),
+    technical_line = "",
+    skipped_lines = character(0),
+    text = ""
+  )
+  if (!is.list(bi)) {
+    return(empty)
+  }
+  sm <- bi$summary
+  pc <- bi$per_cohort
+  sk <- bi$skipped_cohorts
+  if (!is.data.frame(sm) || nrow(sm) == 0L) {
+    paras <- "Beyond-infiltration analysis did not return a summary for this selection."
+    return(list(
+      paragraphs = paras,
+      technical_line = "",
+      skipped_lines = .format_beyond_inf_skipped_lines(sk),
+      text = paras
+    ))
+  }
+
+  axis <- as.character(sm$infiltration_axis[1])
+  n_coh <- as.integer(sm$n_cohorts[1])
+  n_indep <- as.integer(sm$n_independent[1])
+  if (!is.finite(n_coh)) n_coh <- 0L
+  if (!is.finite(n_indep)) n_indep <- 0L
+
+  if (n_coh < 1L) {
+    paras <- paste0(
+      "No cohort retained enough overlapping signature and ", axis,
+      " infiltration genes for a beyond-infiltration model in this snapshot."
+    )
+    return(list(
+      paragraphs = paras,
+      technical_line = "",
+      skipped_lines = .format_beyond_inf_skipped_lines(sk),
+      text = paras
+    ))
+  }
+
+  mean_delta <- if ("mean_delta_auc" %in% names(sm) && is.finite(sm$mean_delta_auc[1])) {
+    sprintf("%.3f", sm$mean_delta_auc[1])
+  } else {
+    "unavailable"
+  }
+  stouf_p <- if ("combined_lrt_p" %in% names(sm) && is.finite(sm$combined_lrt_p[1])) {
+    sprintf("%.4g", sm$combined_lrt_p[1])
+  } else {
+    "NA"
+  }
+  stouf_z <- if ("stouffer_z" %in% names(sm) && is.finite(sm$stouffer_z[1])) {
+    sprintf("%.2f", sm$stouffer_z[1])
+  } else {
+    "NA"
+  }
+  conflict <- isTRUE(sm$direction_conflict[1])
+  delta_conflict <- isTRUE(sm$delta_auc_sign_conflict[1])
+  sign_src <- if ("stouffer_sign_source" %in% names(sm) &&
+                  nzchar(as.character(sm$stouffer_sign_source[1]))) {
+    as.character(sm$stouffer_sign_source[1])
+  } else {
+    "beta_adjusted"
+  }
+
+  p1 <- paste0(
+    "Against the ", axis, " reference axis, ", n_indep, " of ", n_coh,
+    " evaluable cohort", if (n_coh == 1L) "" else "s",
+    " showed independent value after BH-adjusted LRT (p_adj < 0.05) with a positive CV delta-AUC. ",
+    "Mean paired CV delta-AUC was ", mean_delta, "."
+  )
+  p2 <- if (isTRUE(conflict)) {
+    paste(
+      "Directional Stouffer synthesis (cohort signs from", sign_src, ")",
+      "flags opposing effect signs across cohorts;",
+      "interpret the combined p-value cautiously and inspect cohort-level plots."
+    )
+  } else {
+    paste0(
+      "Directional Stouffer synthesis (cohort signs from ", sign_src, ")",
+      " does not indicate opposing signs",
+      " (combined p = ", stouf_p, ", Z = ", stouf_z, ")."
+    )
+  }
+  if (isTRUE(delta_conflict)) {
+    p2 <- paste(
+      p2,
+      "At least one cohort has opposite signs for beta_adjusted vs CV delta_auc;",
+      "Stouffer follows beta_adjusted."
+    )
+  }
+
+  tech <- sprintf(
+    "Axis: %s | Cohorts: %d | Independent value (BH LRT p_adj < 0.05 & delta > 0): %d/%d | Directional Stouffer p: %s (Z = %s; sign=%s) | Direction conflict: %s | beta vs delta_auc conflict: %s | Mean CV delta-AUC: %s",
+    axis, n_coh, n_indep, n_coh, stouf_p, stouf_z, sign_src,
+    if (isTRUE(conflict)) "YES (opposite signs across cohorts)" else "No",
+    if (isTRUE(delta_conflict)) "YES" else "No",
+    mean_delta
+  )
+
+  paragraphs <- c(p1, p2)
+  list(
+    paragraphs = paragraphs,
+    technical_line = tech,
+    skipped_lines = .format_beyond_inf_skipped_lines(sk),
+    text = paste(paragraphs, collapse = "\n\n")
+  )
+}
+
+#' @noRd
+.format_beyond_inf_skipped_lines <- function(sk) {
+  if (!is.data.frame(sk) || nrow(sk) == 0L) {
+    return(character(0))
+  }
+  vapply(seq_len(nrow(sk)), function(i) {
+    paste0(as.character(sk$cohort[i]), ": ", as.character(sk$reason[i]))
+  }, character(1))
 }
 
 #' @noRd

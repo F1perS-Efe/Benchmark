@@ -114,7 +114,7 @@ plot_auc_forest <- function(results,
       y = NULL,
       caption = caption
     ) +
-    ggplot2::theme_bw()
+    theme_sigbenchr(base_size = 12)
 
   if (!is.null(sm) && nrow(sm) == 1L) {
     ref_val <- if ("auc_re" %in% names(sm) && is.finite(sm$auc_re[1])) {
@@ -132,10 +132,11 @@ plot_auc_forest <- function(results,
       ref_lab <- "auc_n_weighted (n-weighted)"
     }
     if (is.finite(ref_val)) {
+      pal <- sigbenchr_palette()
       cap_extra <- paste0(
-        "Blue line: ", ref_lab, " = ",
+        "Accent line: ", ref_lab, " = ",
         sprintf("%.3f", ref_val),
-        ". Dashed: 0.5."
+        ". Dashed: chance (0.5)."
       )
       if (isTRUE(has_hksj)) {
         cap_extra <- paste0(
@@ -152,7 +153,7 @@ plot_auc_forest <- function(results,
       }
       p <- p + ggplot2::geom_vline(
         xintercept = ref_val,
-        color = "steelblue",
+        color = unname(pal[["accent"]]),
         linetype = "solid"
       ) +
         ggplot2::labs(caption = cap_extra)

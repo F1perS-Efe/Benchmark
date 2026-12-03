@@ -114,7 +114,10 @@ test_that("Faz 2.1 & 3: weighted scoring propagates across benchmark, score_for_
     info = list(normalization = "TPM", scale = "log2")
   ))
 
-  rb <- run_benchmark(gep, ds, methods = c("mean", "zscore", "ss_rank"), compute_pr = FALSE, compute_null = FALSE)
+  rb <- suppressWarnings(run_benchmark(
+    gep, ds, methods = c("mean", "zscore", "ss_rank"),
+    compute_pr = FALSE, compute_null = FALSE
+  ))
   expect_false(any(rb$skipped))
   expect_true(all(rb$auc > 0.85))
 

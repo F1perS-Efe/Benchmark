@@ -28,12 +28,18 @@
 #'   signed custom signatures; mutually exclusive with `genes`).
 #' @param weights Optional named numeric vector of continuous gene weights for
 #'   a weighted linear custom signature.
+#' @param prefer_full If `TRUE` and all `dataset_names` are ICI cohorts, emit
+#'   `load_cohort(..., prefer_full = TRUE, allow_subset_fallback = FALSE)` plus
+#'   a `fetch_all_cohorts()` comment. Default `FALSE` keeps the historical
+#'   `data(datasets_ici)` path for backward-compatible tests.
+#' @param cohort_n_genes Optional named integer vector of gene counts per cohort
+#'   (written as comments when supplied).
 #'
 #' @return A single character string of R code separated by `\n`.
 #' @export
 generate_r_code <- function(signature_name = "Cytokine-5",
                             genes = NULL,
-                            methods = c("mean", "zscore"),
+                            methods = c("zscore", "mean"),
                             direction = "<",
                             coverage_threshold = 0.70,
                             n_boot = 200L,
@@ -41,12 +47,14 @@ generate_r_code <- function(signature_name = "Cytokine-5",
                             seed = 42L,
                             dataset_names = c("demo_A", "demo_B"),
                             compute_pr = TRUE,
-                            compute_null = FALSE,
+                            compute_null = TRUE,
                             sd_handling = "exclude",
                             match_expression = FALSE,
                             genes_up = NULL,
                             genes_down = NULL,
-                            weights = NULL) {
+                            weights = NULL,
+                            prefer_full = FALSE,
+                            cohort_n_genes = NULL) {
   methods <- as.character(methods)
   if (length(methods) < 1L) {
     stop("`methods` cannot be empty.", call. = FALSE)
@@ -156,9 +164,10 @@ generate_r_code <- function(signature_name = "Cytokine-5",
   all_ici <- length(dataset_names) > 0L && all(dataset_names %in% ici_names)
   all_demo <- length(dataset_names) > 0L && all(dataset_names %in% demo_ds_names)
 
+  use_full_loader <- isTRUE(prefer_full) && all_ici
   if (length(unknown_ds) > 0L) {
     data_obj <- NULL
-  } else if (all_ici) {
+  } else if (all_ici && !use_full_loader) {
     data_obj <- "datasets_ici"
   } else if (all_demo) {
     data_obj <- "datasets_demo"
@@ -178,8 +187,52 @@ generate_r_code <- function(signature_name = "Cytokine-5",
   needs_demo_sigs <- use_demo && !use_builtin_only && any(demo_names %in% demo_sig_names)
 
   lines <- c("library(SigBenchR)")
-  if (!is.null(data_obj)) {
+  if (use_full_loader) {
+    lines <- c(
+      lines,
+      "# Full-transcriptome cohorts (requires prior fetch_all_cohorts() after Zenodo publish)",
+      "# fetch_all_cohorts()",
+      paste0(
+        "ds <- setNames(lapply(",
+        fmt_chr_vec(dataset_names),
+        ", function(id) load_cohort(id, prefer_full = TRUE, allow_subset_fallback = FALSE)), ",
+        fmt_chr_vec(dataset_names),
+        ")"
+      )
+    )
+    if (!is.null(cohort_n_genes) && length(cohort_n_genes) > 0L) {
+      ng <- cohort_n_genes[intersect(names(cohort_n_genes), dataset_names)]
+      if (length(ng) > 0L) {
+        lines <- c(
+          lines,
+          paste0(
+            "# Gene background: ",
+            paste(sprintf("%s=%s", names(ng), as.integer(ng)), collapse = "; ")
+          )
+        )
+      }
+    }
+  } else if (!is.null(data_obj)) {
     lines <- c(lines, paste0("data(", data_obj, ")"))
+    if (identical(data_obj, "datasets_ici")) {
+      lines <- c(
+        lines,
+        "# Bundled datasets_ici is a demo gene subset (~2.8k genes).",
+        "# For full transcriptome: fetch_all_cohorts(); load_cohort(id, prefer_full = TRUE)"
+      )
+      if (!is.null(cohort_n_genes) && length(cohort_n_genes) > 0L) {
+        ng <- cohort_n_genes[intersect(names(cohort_n_genes), dataset_names)]
+        if (length(ng) > 0L) {
+          lines <- c(
+            lines,
+            paste0(
+              "# Gene background: ",
+              paste(sprintf("%s=%s", names(ng), as.integer(ng)), collapse = "; ")
+            )
+          )
+        }
+      }
+    }
   }
   if (needs_demo_sigs || (!use_demo && use_custom)) {
     lines <- c(lines, "data(signatures_demo)")
@@ -237,7 +290,9 @@ generate_r_code <- function(signature_name = "Cytokine-5",
     )
   }
 
-  if (is.null(data_obj)) {
+  if (use_full_loader) {
+    # `ds` already constructed above
+  } else if (is.null(data_obj)) {
     lines <- c(
       lines,
       paste0(
@@ -271,9 +326,28 @@ generate_r_code <- function(signature_name = "Cytokine-5",
     paste0("  seed = ", as.integer(seed), "L,"),
     paste0("  match_expression = ", fmt_logical(match_expression)),
     ")",
+    paste0("active_method <- prefer_primary_method(", fmt_chr_vec(methods), ", primary = \"zscore\")"),
+    "sm <- summarize_auc(res, method = active_method)",
     "print(res)",
-    "print(summarize_auc(res))",
-    paste0("plot_auc_heatmap(res, method = ", fmt_chr(methods[1]), ")")
+    "print(sm)",
+    "sd_sens <- check_sd_sensitivity(",
+    "  signatures = sigs,",
+    "  datasets = ds,",
+    paste0("  methods = ", fmt_chr_vec(methods), ","),
+    paste0("  direction = ", fmt_chr(direction), ","),
+    paste0("  coverage_threshold = ", as.numeric(coverage_threshold), ","),
+    paste0("  seed = ", as.integer(seed), "L"),
+    ")",
+    "ref_axes <- correlate_reference_axes(ds, sigs, method = active_method)",
+    "model <- build_report_model(",
+    "  results = res,",
+    "  summary_tbl = sm,",
+    "  params_list = list(heatmap_method = active_method),",
+    "  ref_axes = ref_axes,",
+    "  sd_sens = sd_sens",
+    ")",
+    "print(model$tier1$signature_cards)",
+    "plot_auc_heatmap(res, method = active_method)"
   )
 
   paste(lines, collapse = "\n")

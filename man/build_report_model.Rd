@@ -12,7 +12,9 @@ build_report_model(
   ref_axes = NULL,
   surv_res = NULL,
   beyond_inf = NULL,
-  rules_path = NULL
+  sd_sens = NULL,
+  rules_path = NULL,
+  datasets = NULL
 )
 }
 \arguments{
@@ -33,14 +35,20 @@ computed automatically for the active method.}
 list with \code{per_cohort} and \code{summary} or a named list of such results per
 signature).}
 
+\item{sd_sens}{Optional \code{check_sd_sensitivity()} output \code{data.frame}.}
+
 \item{rules_path}{Optional path to a custom \code{interpretation_rules.yml}.}
+
+\item{datasets}{Optional named dataset list used only for gene-background
+alerts when \code{results} lacks \code{cohort_n_genes} / \code{cohort_is_subset}.}
 }
 \value{
 Named list with \code{tier1} (executive summary, best signature, decision
-cards, deterministic alerts), \code{tier2} (comparative evidence, clinical
-strata, reference-axis overlap, beyond infiltration, survival), and \code{tier3}
-(cohort metrics, coverage diagnostics, sensitivity, run parameters, rules
-metadata).
+cards, deterministic alerts, plain-language \code{run_narrative}), \code{tier2}
+(comparative evidence, clinical strata, reference-axis overlap, beyond
+infiltration, survival, SD sensitivity), and \code{tier3}
+(cohort metrics, coverage diagnostics, sensitivity, skip summary, run
+parameters, rules metadata, gene background summary).
 }
 \description{
 Evaluates deterministic YAML rules (\code{load_interpretation_rules()}) against

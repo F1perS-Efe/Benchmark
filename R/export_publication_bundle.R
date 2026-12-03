@@ -336,8 +336,24 @@ export_publication_bundle <- function(results,
     "",
     "Scientific Limitations & Scope:",
     "- Research exploration tool only; not a calibrated clinical decision support device.",
-    "- Weighted signatures (e.g., T_Cell_Inflamed_GEP continuous regression coefficients) are evaluated on cohort RNA-seq scales and do not claim analytical equivalence to proprietary clinical assay platforms (e.g., NanoString nCounter housekeeping-normalized GEP).",
+    "- Weighted signatures (e.g., T_Cell_Inflamed_GEP): published coefficients recover the locked linear predictor only with method=mean on log2 expression; zscore/rank/ss_rank reuse weight magnitudes after transforms and are not assay-equivalent to NanoString nCounter GEP. Built-in melanoma ICI cohorts lack os_time/os_event.",
     "- Evaluations with low EPV (< 5), high VIF (>= 5), unreliable bootstrap CIs (ci_unreliable = TRUE), or small cohort counts (k <= 4) are exploratory.",
+    (function() {
+      gbg <- if (is.list(report_model) && is.list(report_model$tier3)) {
+        report_model$tier3$gene_background
+      } else {
+        NULL
+      }
+      if (is.data.frame(gbg) && nrow(gbg) > 0L) {
+        paste0(
+          "- Gene background per cohort: ",
+          paste(sprintf("%s (%s genes, %s)", gbg$cohort, gbg$n_genes, gbg$tier), collapse = "; "),
+          ". Demo subsets should be confirmed with fetch_all_cohorts() full-transcriptome artifacts."
+        )
+      } else {
+        "- Gene background: see cohort_n_genes / cohort_is_subset in table_cohort_metrics.csv when available."
+      }
+    })(),
     "",
     "Bundle Contents & Figure Legends:",
     sprintf(
@@ -351,7 +367,7 @@ export_publication_bundle <- function(results,
     "- fig_roc_curves.{png,pdf}: Cohort ROC curves with DeLong 95% CIs and sample counts (when cohort expression data are provided).",
     "- table_cohort_metrics.csv: Full-precision cohort x signature x method ROC-AUC, PR-AUC (with tie_fraction, small_positive_class, n_boot_valid, ci_unreliable), and null permutation metrics (null_p, null_p_adj_bh, null_p_adj_bh_global, background_type, universe_size).",
     "- table_meta_summary.csv: Logit-AUC REML + HKSJ meta-analysis summary.",
-    "- table_tier1_verdicts.csv & table_tier1_alerts.csv: Rule-based signature evidence tiers and statistical diagnostic alerts.",
+    "- table_tier1_verdicts.csv & table_tier1_alerts.csv: Rule-based signature verdict cards (verdict_label, why_text, null/NegCtrl/beyond-infiltration/SD statuses) and statistical diagnostic alerts.",
     "- table_beyond_infiltration_per_cohort.csv & table_beyond_infiltration_summary.csv: Adjusted logistic regression, paired CV delta-AUC Repeat SD / Range (min-max), EPV, VIF, BH-adjusted LRT, and directional Stouffer Z synthesis.",
     "- table_survival_benchmark.csv: Cox HR (cox_p, p_adj_bh), Log-rank (logrank_p, logrank_p_adj_bh), and unadjusted Schoenfeld PH diagnostics (ph_p, ph_violated).",
     "- analysis_objects.rds & manifest.json: Machine-readable R objects and deterministic reproducibility manifest."

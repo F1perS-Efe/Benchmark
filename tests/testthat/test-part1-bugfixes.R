@@ -42,7 +42,9 @@ test_that("BUG-03 & BUG-11: Weighted null scorer has > 0.999999 correlation with
   # Asymmetric positive and negative weights
   w_test <- c(G1 = 0.250229, G2 = 0.123895, G3 = 0.074135, G4 = -0.023900)
   for (m in c("mean", "zscore", "rank", "ss_rank")) {
-    s_direct <- score_signature(mat, weights = w_test, method = m, min_genes = 2L)$scores
+    s_direct <- suppressWarnings(
+      score_signature(mat, weights = w_test, method = m, min_genes = 2L)$scores
+    )
     # Compute score via null_permutation_test internal path on the exact same picked genes
     # by restricting pool to G1..G4 (up: G1,G2,G3 in order, down: G4)
     sub_mat <- mat[c("G1", "G2", "G3", "G4"), , drop = FALSE]
@@ -71,7 +73,14 @@ test_that("BUG-03 & BUG-11: Weighted null scorer has > 0.999999 correlation with
   # pool has only G1 (=STAT1) and G4 (=CD276) -> unique pick must match observed score & AUC!
   mat2 <- mat4[c("STAT1", "CD276", "G1", "G4"), , drop = FALSE]
   w2 <- c(STAT1 = 0.250229, CD276 = -0.023900)
-  s_obs2 <- score_signature(mat2[c("G1", "G4"), , drop = FALSE], weights = c(G1 = 0.250229, G4 = -0.023900), method = "zscore", min_genes = 2L)$scores
+  s_obs2 <- suppressWarnings(
+    score_signature(
+      mat2[c("G1", "G4"), , drop = FALSE],
+      weights = c(G1 = 0.250229, G4 = -0.023900),
+      method = "zscore",
+      min_genes = 2L
+    )$scores
+  )
   # Reconstruct weighted linear score formula used inside null_permutation_test
   sub2 <- mat2[c("G1", "G4"), , drop = FALSE]
   rm2 <- rowMeans(sub2)

@@ -7,6 +7,7 @@ renv/library/
 renv/staging/
 renv/sandbox/
 *.Rcheck/
+tmp_check*/
 
 # Build artifacts
 *.tar.gz
@@ -18,12 +19,14 @@ sigbenchr_demo_report.html
 
 # Raw / large data (keep processed small samples in data/)
 data-raw/cache/
+data-raw/release_artifacts/
 data-raw/*.csv
 data-raw/*.tsv
 data-raw/*.rds
 data-raw/*.rda
 !data-raw/*.R
 !data-raw/ici_cohort_summary.csv
+!data-raw/README.md
 
 # OS / IDE
 .DS_Store
