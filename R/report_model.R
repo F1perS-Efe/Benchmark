@@ -109,6 +109,7 @@ build_report_model <- function(results,
     if (length(pref) >= 1L) pref else primary
   }
 
+  pooled_unstratified <- is.null(summary_tbl)
   if (is.null(summary_tbl) && nrow(results) > 0L) {
     summary_tbl <- suppressWarnings(
       summarize_auc(results, method = active_method, stratify_by = NULL)
@@ -127,7 +128,8 @@ build_report_model <- function(results,
     beyond_inf = bi_norm,
     sd_sens = sd_sens,
     rules = rules,
-    active_method = active_method
+    active_method = active_method,
+    pooled_unstratified = pooled_unstratified
   )
   best_sig <- .pick_best_signature(cards)
   gene_bg <- .summarize_gene_background(results = results, datasets = datasets)
@@ -139,7 +141,8 @@ build_report_model <- function(results,
     surv_res = surv_res,
     beyond_inf = bi_norm,
     datasets = datasets,
-    gene_background = gene_bg
+    gene_background = gene_bg,
+    signature_cards = cards
   )
   skip_summary <- summarize_skip_reasons(results)
 
@@ -267,6 +270,8 @@ build_report_model <- function(results,
     sd_detail = character(),
     coverage_warn = logical(),
     circularity_warn = logical(),
+    pooled_heterogeneous = logical(),
+    pooled_heterogeneity_detail = character(),
     stringsAsFactors = FALSE
   )
 }
@@ -415,6 +420,8 @@ build_report_model <- function(results,
       sd_detail = NA_character_,
       coverage_warn = FALSE,
       circularity_warn = FALSE,
+      pooled_heterogeneous = FALSE,
+      pooled_heterogeneity_detail = NA_character_,
       stringsAsFactors = FALSE
     )
   })
@@ -447,9 +454,16 @@ build_report_model <- function(results,
                                     beyond_inf = NULL,
                                     sd_sens = NULL,
                                     rules,
-                                    active_method) {
+                                    active_method,
+                                    pooled_unstratified = FALSE) {
   if (!is.data.frame(cards) || nrow(cards) == 0L) {
     return(cards)
+  }
+  if (!"pooled_heterogeneous" %in% names(cards)) {
+    cards$pooled_heterogeneous <- FALSE
+  }
+  if (!"pooled_heterogeneity_detail" %in% names(cards)) {
+    cards$pooled_heterogeneity_detail <- NA_character_
   }
   nc <- rules$null_control
   ng <- rules$negctrl_comparison
@@ -676,6 +690,35 @@ build_report_model <- function(results,
         )
       }
     }
+
+    # Unstratified pooled summary mixing treatment / endpoint / cancer type
+    if (isTRUE(pooled_unstratified) && is.data.frame(res_m) && nrow(res_m) > 0L) {
+      het <- .pooled_heterogeneity(.pooled_contributing_rows(res_m, sig))
+      if (isTRUE(het$flag)) {
+        cards$pooled_heterogeneous[i] <- TRUE
+        cards$pooled_heterogeneity_detail[i] <- het$description
+        if (identical(cards$rule_id[i], "E1_STRONG")) {
+          cards$rule_id[i] <- "E2_MODERATE"
+          cards$verdict_label[i] <- "Moderate"
+          cards$priority_tier[i] <- paste0(
+            rules$evidence_tiers$moderate$label,
+            " (heterogeneous pooling)"
+          )
+          cards$why_text[i] <- paste(
+            cards$why_text[i],
+            "Downgraded because the pooled estimate mixes cohorts with different treatment/endpoint/cancer type."
+          )
+          cards$rule_chain[i] <- paste(
+            unique(c(
+              strsplit(as.character(cards$rule_chain[i]), " > ", fixed = TRUE)[[1]],
+              "E2_MODERATE",
+              "POOLED_HETEROGENEOUS_DOWNGRADE"
+            )),
+            collapse = " > "
+          )
+        }
+      }
+    }
     if (isTRUE(cards$coverage_warn[i])) {
       cards$rule_chain[i] <- paste(
         unique(c(
@@ -696,6 +739,66 @@ build_report_model <- function(results,
     }
   }
   cards
+}
+
+# Mirrors the row filters of summarize_auc() defaults (independent_only = TRUE,
+# exclude_low_coverage = TRUE) so only cohorts entering the pooled card count.
+#' @noRd
+.pooled_contributing_rows <- function(res_m, sig) {
+  if (!is.data.frame(res_m) || nrow(res_m) == 0L || !"signature" %in% names(res_m)) {
+    return(NULL)
+  }
+  rows <- res_m[as.character(res_m$signature) == sig, , drop = FALSE]
+  keep <- rep(TRUE, nrow(rows))
+  if ("skipped" %in% names(rows)) keep <- keep & !(rows$skipped %in% TRUE)
+  if ("auc" %in% names(rows)) keep <- keep & is.finite(rows$auc)
+  if ("n" %in% names(rows)) keep <- keep & is.finite(rows$n) & rows$n > 0
+  if ("independent" %in% names(rows)) {
+    indep <- as.logical(rows$independent)
+    keep <- keep & !is.na(indep) & indep
+  }
+  if ("coverage_status" %in% names(rows)) {
+    st <- as.character(rows$coverage_status)
+    keep <- keep & (is.na(st) | st == "ok")
+  }
+  if ("low_coverage" %in% names(rows)) {
+    low <- as.logical(rows$low_coverage)
+    keep <- keep & (is.na(low) | !low)
+  }
+  rows[keep, , drop = FALSE]
+}
+
+#' @noRd
+.pooled_heterogeneity <- function(rows) {
+  none <- list(flag = FALSE, description = NA_character_, fields = character(0))
+  if (!is.data.frame(rows) || nrow(rows) == 0L) {
+    return(none)
+  }
+  n_cohorts <- if ("dataset" %in% names(rows)) {
+    length(unique(as.character(rows$dataset)))
+  } else {
+    nrow(rows)
+  }
+  if (n_cohorts < 2L) {
+    return(none)
+  }
+  bits <- character(0)
+  fields <- character(0)
+  for (col in c("cancer_type", "treatment", "endpoint_type")) {
+    if (!col %in% names(rows)) {
+      next
+    }
+    vals <- unique(as.character(rows[[col]]))
+    vals <- sort(vals[!is.na(vals) & nzchar(vals) & vals != "NA"], method = "radix")
+    if (length(vals) >= 2L) {
+      fields <- c(fields, col)
+      bits <- c(bits, paste0(col, "=[", paste(vals, collapse = ", "), "]"))
+    }
+  }
+  if (length(bits) == 0L) {
+    return(none)
+  }
+  list(flag = TRUE, description = paste(bits, collapse = "; "), fields = fields)
 }
 
 #' @noRd
@@ -809,7 +912,8 @@ build_report_model <- function(results,
                                     surv_res = NULL,
                                     beyond_inf = NULL,
                                     datasets = NULL,
-                                    gene_background = NULL) {
+                                    gene_background = NULL,
+                                    signature_cards = NULL) {
   alerts <- list()
   add_alert <- function(rule, vals, metric_val) {
     alerts[[length(alerts) + 1L]] <<- data.frame(
@@ -927,6 +1031,22 @@ build_report_model <- function(results,
     pooled_hit <- any(grepl("Pooled across distinct|stratify_by", as.character(summary_tbl$note), ignore.case = TRUE), na.rm = TRUE)
     if (isTRUE(pooled_hit)) {
       add_alert(rules$subgroup_pooling$pooled_rule, list(), "pooled")
+    }
+  }
+
+  # 5b) Verdict cards pooled across heterogeneous treatment / endpoint / cancer type
+  if (is.data.frame(signature_cards) && nrow(signature_cards) > 0L &&
+      "pooled_heterogeneous" %in% names(signature_cards) &&
+      is.list(rules$pooled_heterogeneity) && is.list(rules$pooled_heterogeneity$rule)) {
+    het_mask <- signature_cards$pooled_heterogeneous %in% TRUE
+    if (any(het_mask)) {
+      det <- unique(stats::na.omit(as.character(signature_cards$pooled_heterogeneity_detail[het_mask])))
+      fields <- unique(sub("=.*$", "", unlist(strsplit(det, "; ", fixed = TRUE))))
+      add_alert(
+        rules$pooled_heterogeneity$rule,
+        list(fields = paste(fields, collapse = ", ")),
+        paste(det, collapse = " | ")
+      )
     }
   }
 

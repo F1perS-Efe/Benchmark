@@ -62,6 +62,9 @@ render_verdict_cards <- function(cards, glossary = NULL) {
         grepl("Similar", as.character(cards$negctrl_status[i]), ignore.case = TRUE)) {
       red_flags <- c(red_flags, paste0(cards$signature[i], ": NegCtrl or SD-policy caution"))
     }
+    if (isTRUE(cards$pooled_heterogeneous[i])) {
+      red_flags <- c(red_flags, paste0(cards$signature[i], ": pooled across heterogeneous treatment/endpoint/cancer type"))
+    }
   }
   red_flags <- unique(red_flags[nzchar(red_flags)])
   flag_banner <- if (length(red_flags) > 0L) {

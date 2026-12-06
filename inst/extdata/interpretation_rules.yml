@@ -48,6 +48,13 @@ subgroup_pooling:
     title: "Heterogeneous clinical subgroups pooled"
     template: "Summary pools distinct treatment regimens or clinical endpoints; review treatment- and endpoint-stratified tables."
 
+pooled_heterogeneity:
+  rule:
+    id: "R_POOLED_HETEROGENEOUS"
+    severity: "warning"
+    title: "Pooled estimate mixes treatment/endpoint/cancer type"
+    template: "Pooled estimate combines cohorts that differ in {fields}. The pooled AUC mixes distinct treatment/endpoint settings and should not be read as a single-setting effect; use the stratified summary."
+
 small_k_meta:
   min_cohorts_confirmatory: 5
   max_cohorts_force_exploratory: 2
