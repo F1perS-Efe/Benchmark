@@ -1059,8 +1059,9 @@ build_report_model <- function(results,
     thr <- .gene_bg_thresholds()
     narrow_max <- thr$narrow_max
     full_min <- thr$full_min
+    row_is_subset <- if (is.null(bg$is_subset)) rep(FALSE, nrow(bg)) else bg$is_subset %in% TRUE
     narrow_rows <- bg[
-      (isTRUE(bg$is_subset) | (!is.na(bg$n_genes) & bg$n_genes < narrow_max)),
+      (row_is_subset | (!is.na(bg$n_genes) & bg$n_genes < narrow_max)),
       ,
       drop = FALSE
     ]
@@ -1081,7 +1082,7 @@ build_report_model <- function(results,
     full_rows <- bg[
       !is.na(bg$n_genes) &
         bg$n_genes >= full_min &
-        !isTRUE(bg$is_subset),
+        !row_is_subset,
       ,
       drop = FALSE
     ]

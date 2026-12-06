@@ -8,6 +8,7 @@
   UI/Methods text reflects bundled OS(/PFS). `generate_r_code()` emits
   `load_cohort()` for remote registry IDs. Liu↔Van Allen string-ID overlap note
   documented in registry/PROVENANCE.
+* Fixed `isTRUE()` being applied to a multi-cohort `is_subset` column in `build_report_model()`, which prevented the subset flag from ever firing.
 
 # SigBenchR 0.5.1
 
