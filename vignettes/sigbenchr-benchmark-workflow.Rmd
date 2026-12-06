@@ -21,7 +21,7 @@ knitr::opts_chunk$set(
 
 # Scope
 
-This vignette is a short, reproducible research checklist for SigBenchR 0.4.0.
+This vignette is a short, reproducible research checklist for SigBenchR.
 It uses the packaged melanoma ICI cohorts (`datasets_ici`) and demo signatures.
 Results are **exploratory**: AUC measures discrimination, not calibrated clinical
 prediction. With only four heterogeneous cohorts, meta-analytic summaries

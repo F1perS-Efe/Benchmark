@@ -3,8 +3,9 @@
 #' Returns a curated immuno-oncology gene signature panel with standardized
 #' biological and methodological metadata for benchmarking. Demo signatures
 #' `Cytokine-5` and `IFNG6` keep the same gene lists as `signatures_demo`.
-#' Synthetic fake-gene controls (`Random3`, `NegCtrl_RandomA`,
-#' `NegCtrl_RandomB`) are omitted from the default panel so coverage counters
+#' The synthetic fake-gene control `Random3` (from `signatures_demo`) is
+#' omitted; the only negative controls are `NegCtrl_Housekeeping`,
+#' `NegCtrl_Ribosomal` and `NegCtrl_Reference_geNorm`, so coverage counters
 #' reflect real gene absence only. `IMPRES_Like` is omitted because Auslander
 #' et al. (2018) IMPRES uses 15 pairwise binary gene comparisons rather than
 #' linear gene averaging and was trained/validated on overlapping melanoma ICI

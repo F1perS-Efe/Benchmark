@@ -18,8 +18,9 @@ Named list of standardized signature definitions.
 Returns a curated immuno-oncology gene signature panel with standardized
 biological and methodological metadata for benchmarking. Demo signatures
 \code{Cytokine-5} and \code{IFNG6} keep the same gene lists as \code{signatures_demo}.
-Synthetic fake-gene controls (\code{Random3}, \code{NegCtrl_RandomA},
-\code{NegCtrl_RandomB}) are omitted from the default panel so coverage counters
+The synthetic fake-gene control \code{Random3} (from \code{signatures_demo}) is
+omitted; the only negative controls are \code{NegCtrl_Housekeeping},
+\code{NegCtrl_Ribosomal} and \code{NegCtrl_Reference_geNorm}, so coverage counters
 reflect real gene absence only. \code{IMPRES_Like} is omitted because Auslander
 et al. (2018) IMPRES uses 15 pairwise binary gene comparisons rather than
 linear gene averaging and was trained/validated on overlapping melanoma ICI

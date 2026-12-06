@@ -135,8 +135,11 @@ Erişim: **GEO GSE91061** (BMS038). Entrez → sembol: NCBI `Homo_sapiens.gene_i
 - `treatment = "anti-PD1"`, `timing = "pre"`
 - `normalization = "FPKM"`, `scale = "linear"`
 
-Önceki anti-CTLA-4 maruziyeti betikte **filtre olarak uygulanmaz**; yalnızca
-README/özet metninde heterojenlik notu vardır (kodda dışlama kuralı yok).
+Önceki anti-CTLA-4 (ipilimumab) maruziyeti betikte **filtre olarak uygulanmaz**.
+Paketlenmiş `riaz_2017` `sample_meta` içinde ipilimumab-naif ve ipilimumab
+sonrası hastaları ayıran bir sütun yoktur; bu nedenle paket içinde bu değişkene
+göre düzeltme veya tabakalama yapılamaz. Bu durum `README.md` içinde bilinen
+sınırlılık olarak belgelenmiştir.
 
 ### Örnek seçimi ve sayılar
 
@@ -269,6 +272,9 @@ meta-analizde bağımsız kohort varsayımını bu nota göre değerlendirmelidi
 - Her kohort için ham / ara örnek sayıları (filtre öncesi n) betikte
   `message` veya tablo olarak yazılmaz.
 - Van Allen için GEO/ENA kimliği yok.
-- Riaz’ta önceki CTLA-4 maruziyeti için kod filtresi yok.
+- Riaz’ta önceki anti-CTLA-4 (ipilimumab) maruziyeti için kod filtresi yok;
+  `sample_meta` bu ayrımı taşıyan bir sütun içermez, dolayısıyla paket içinde
+  düzeltme/tabakalama yapılamaz (bilinen sınırlılık olarak `README.md` içinde
+  belgelenmiştir).
 - ~%14–15 kapsama oranı betikte hesaplanmaz; 2800 gen hedefinin yaklaşık
   sonucudur.
