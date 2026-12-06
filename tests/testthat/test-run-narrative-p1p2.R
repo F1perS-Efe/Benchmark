@@ -2,12 +2,19 @@
 
 test_that("format_cohort_choice_labels expose clinical context", {
   ch <- format_cohort_choice_labels()
-  expect_true(length(ch) >= 4L)
-  expect_true("van_allen_2015" %in% unname(ch))
+  expect_true(length(ch) >= 7L)
+  expect_true(all(c(
+    "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019",
+    "imvigor210_2018", "braun_2020", "liu_2019"
+  ) %in% unname(ch)))
   lab <- names(ch)[match("van_allen_2015", unname(ch))]
   expect_true(grepl("anti-CTLA4", lab, fixed = TRUE))
   expect_true(grepl("clinical benefit", lab, fixed = TRUE))
   expect_true(grepl("n=42", lab, fixed = TRUE))
+  imv <- names(ch)[match("imvigor210_2018", unname(ch))]
+  expect_true(grepl("urothelial", imv, fixed = TRUE))
+  braun <- names(ch)[match("braun_2020", unname(ch))]
+  expect_true(grepl("rcc", braun, fixed = TRUE))
 })
 
 test_that("format_signature_choice_labels keep IDs as values", {

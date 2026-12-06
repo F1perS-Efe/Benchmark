@@ -71,6 +71,8 @@ signature_genes_real <- setdiff(
 )
 
 eval(parse(text = prep_lines[(i_help + 1L):(i_dl - 1L)]), envir = environment())
+source("data-raw/survival_join_helpers.R", local = TRUE)
+source("data-raw/build_full_cohorts_new_cohorts.R", local = TRUE)
 
 load_protein_coding_symbols <- function(gene_info_gz) {
   gi <- utils::read.delim(
@@ -241,6 +243,11 @@ assert_compatible_with_packaged <- function(full_ds,
       call. = FALSE
     )
   }
+  assert_gene_gate(full_ds, cohort_id)
+  invisible(TRUE)
+}
+
+assert_gene_gate <- function(full_ds, cohort_id) {
   n_g <- nrow(full_ds$expr)
   if (n_g < N_GENES_MIN || n_g > N_GENES_MAX) {
     stop(
@@ -330,13 +337,19 @@ va_meta <- data.frame(
 )
 va_meta <- va_meta[!is.na(va_meta$response_label), , drop = FALSE]
 va_mat <- va_mat[, va_meta$sample_id, drop = FALSE]
+va_meta <- attach_survival_van_allen(
+  va_meta,
+  file.path(cache_dir, "skcm_dfci_2015_clinical.csv")
+)
+assert_survival_join(va_meta, colnames(va_mat), "van_allen_2015", min_os_complete = 40L)
 full_cohorts$van_allen_2015 <- finalize_full_dataset(
   va_mat, va_meta,
   info = list(
     cohort = "van_allen_2015", normalization = "TPM", scale = "linear",
     treatment = "anti-CTLA4", endpoint_type = "clinical_benefit", cancer_type = "melanoma",
     species = "human",
-    source = "GitHub vanallenlab/VanAllen_CTLA4_Science_RNASeq_TPM; klinik: xmuyulab mel_van_cli_data.csv",
+    survival_time_unit = "months",
+    source = "GitHub vanallenlab/VanAllen_CTLA4_Science_RNASeq_TPM; klinik: xmuyulab mel_van_cli_data.csv; OS: cBioPortal skcm_dfci_2015",
     license = "Original publication / dbGaP phs000452; research use",
     citation = "Van Allen et al., Science 2015",
     doi = "10.1126/science.aad0095",
@@ -375,13 +388,17 @@ hugo_meta <- data.frame(
 )
 hugo_meta <- hugo_meta[!is.na(hugo_meta$response_label), , drop = FALSE]
 hugo_mat <- hugo_mat[, hugo_meta$sample_id, drop = FALSE]
+hugo_meta <- attach_survival_hugo_soft(hugo_meta, hugo_soft)
+assert_survival_join(hugo_meta, colnames(hugo_mat), "hugo_2016", min_os_complete = 24L)
 full_cohorts$hugo_2016 <- finalize_full_dataset(
   hugo_mat, hugo_meta,
   info = list(
     cohort = "hugo_2016", normalization = "FPKM", scale = "linear",
     treatment = "anti-PD1", endpoint_type = "RECIST", cancer_type = "melanoma",
     species = "human",
-    source = "GEO GSE78220", license = "GEO open access; cite original publication",
+    survival_time_unit = "months",
+    source = "GEO GSE78220; OS from soft overall survival (days)/vital status",
+    license = "GEO open access; cite original publication",
     citation = "Hugo et al., Cell 2016", doi = "10.1016/j.cell.2016.02.065",
     annotation_version = ""
   ),
@@ -418,13 +435,20 @@ riaz_meta <- data.frame(
 )
 riaz_meta <- riaz_meta[!is.na(riaz_meta$response_label), , drop = FALSE]
 riaz_mat <- riaz_mat[, riaz_meta$sample_id, drop = FALSE]
+riaz_meta <- attach_survival_riaz_bms038(
+  riaz_meta,
+  file.path(cache_dir, "bms038_clinical_data.csv")
+)
+assert_survival_join(riaz_meta, colnames(riaz_mat), "riaz_2017", min_os_complete = 45L)
 full_cohorts$riaz_2017 <- finalize_full_dataset(
   riaz_mat, riaz_meta,
   info = list(
     cohort = "riaz_2017", normalization = "FPKM", scale = "linear",
     treatment = "anti-PD1", endpoint_type = "RECIST", cancer_type = "melanoma",
     species = "human",
-    source = "GEO GSE91061", license = "GEO open access; cite original publication",
+    survival_time_unit = "months",
+    source = "GEO GSE91061; OS/PFS: riazn/bms038_analysis bms038_clinical_data.csv (OS_SOR 0=event)",
+    license = "GEO open access; cite original publication",
     citation = "Riaz et al., Cell 2017", doi = "10.1016/j.cell.2017.09.028",
     annotation_version = ""
   ),
@@ -457,13 +481,21 @@ gide_meta <- data.frame(
 )
 gide_meta <- gide_meta[!is.na(gide_meta$response_label), , drop = FALSE]
 gide_mat <- gide_mat[, gide_meta$sample_id, drop = FALSE]
+gide_err_keep <- unname(alias_to_err[gide_meta$sample_id])
+gide_meta <- attach_survival_gide_liulab(
+  gide_meta,
+  file.path(cache_dir, "gide_2019_liulab_clinic.csv"),
+  err_accessions = gide_err_keep
+)
+assert_survival_join(gide_meta, colnames(gide_mat), "gide_2019", min_os_complete = 40L)
 full_cohorts$gide_2019 <- finalize_full_dataset(
   gide_mat, gide_meta,
   info = list(
     cohort = "gide_2019", normalization = "normalized_counts", scale = "linear",
     treatment = "anti-PD1", endpoint_type = "RECIST", cancer_type = "melanoma",
     species = "human",
-    source = "GitHub miabioinformatics/Gide_Quek_CancerCell2019; klinik: xmuyulab + ENA PRJEB23709",
+    survival_time_unit = "months",
+    source = "GitHub miabioinformatics/Gide_Quek_CancerCell2019; klinik: xmuyulab + ENA PRJEB23709; OS/PFS: Liulab Gide$clinic",
     license = "ENA PRJEB23709 / original publication; research use",
     citation = "Gide et al., Cancer Cell 2019", doi = "10.1016/j.ccell.2019.01.006",
     annotation_version = ""
@@ -472,37 +504,85 @@ full_cohorts$gide_2019 <- finalize_full_dataset(
   must_keep_genes = must_keep_genes
 )
 
+# --- New Zenodo v2 cohorts (not in packaged datasets_ici) ---
+full_cohorts$imvigor210_2018 <- build_imvigor210_2018(
+  cache_dir = cache_dir,
+  protein_coding_symbols = protein_coding_symbols,
+  must_keep_genes = must_keep_genes
+)
+full_cohorts$braun_2020 <- build_braun_2020(
+  cache_dir = cache_dir,
+  protein_coding_symbols = protein_coding_symbols,
+  must_keep_genes = must_keep_genes
+)
+full_cohorts$liu_2019 <- build_liu_2019(
+  cache_dir = cache_dir,
+  protein_coding_symbols = protein_coding_symbols,
+  must_keep_genes = must_keep_genes,
+  van_allen_patient_ids = full_cohorts$van_allen_2015$sample_meta$patient_id
+)
+
 # ---------------------------------------------------------------------------
 # Validate, write RDS, checksums, YAML snippets
 # ---------------------------------------------------------------------------
+packaged_ids <- names(datasets_ici_pkg)
 if (requireNamespace("SigBenchR", quietly = TRUE)) {
   for (nm in names(full_cohorts)) {
     SigBenchR::validate_dataset(full_cohorts[[nm]], name = nm)
   }
 }
 
-manifest <- list(generated_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"), cohorts = list())
+manifest <- list(
+  generated_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+  n_cohorts = length(full_cohorts),
+  gene_gate = c(N_GENES_MIN, N_GENES_MAX),
+  cohorts = list()
+)
 reg_blocks <- list()
+surv_rows <- list()
 
 for (nm in names(full_cohorts)) {
   ds <- full_cohorts[[nm]]
-  assert_compatible_with_packaged(
-    ds,
-    datasets_ici_pkg[[nm]],
-    nm,
-    protein_coding_symbols = protein_coding_symbols,
-    must_keep_genes = must_keep_genes
-  )
+  if (nm %in% packaged_ids) {
+    assert_compatible_with_packaged(
+      ds,
+      datasets_ici_pkg[[nm]],
+      nm,
+      protein_coding_symbols = protein_coding_symbols,
+      must_keep_genes = must_keep_genes
+    )
+  } else {
+    assert_gene_gate(ds, nm)
+  }
+  assert_survival_join(ds$sample_meta, colnames(ds$expr), nm, require_os = TRUE)
+  stopifnot(identical(ds$info$survival_time_unit, "months"))
+  cov <- survival_coverage_summary(ds$sample_meta, nm)
+  surv_rows[[nm]] <- cov
+
   dest <- file.path(out_dir, paste0(nm, "_full_transcriptome.rds"))
   saveRDS(ds, file = dest, compress = "xz")
   md5 <- unname(tools::md5sum(dest))
   sha <- digest::digest(file = dest, algo = "sha256")
   sz <- file.info(dest)$size
-  message(sprintf("%s: genes=%d samples=%d size=%.2f MB md5=%s", nm, nrow(ds$expr), ncol(ds$expr), sz / 1024^2, md5))
+  message(sprintf(
+    "%s: genes=%d samples=%d OS=%d/%d (events=%d) PFS=%d/%d (events=%d) size=%.2f MB md5=%s",
+    nm, nrow(ds$expr), ncol(ds$expr),
+    cov$n_os, cov$n, cov$n_os_events,
+    cov$n_pfs, cov$n, cov$n_pfs_events,
+    sz / 1024^2, md5
+  ))
   manifest$cohorts[[nm]] <- list(
     file = basename(dest),
     n_genes = as.integer(nrow(ds$expr)),
     n_samples = as.integer(ncol(ds$expr)),
+    n_os = as.integer(cov$n_os),
+    n_os_events = as.integer(cov$n_os_events),
+    n_pfs = as.integer(cov$n_pfs),
+    n_pfs_events = as.integer(cov$n_pfs_events),
+    cancer_type = as.character(ds$info$cancer_type)[1],
+    treatment = as.character(ds$info$treatment)[1],
+    scale = as.character(ds$info$scale)[1],
+    normalization = as.character(ds$info$normalization)[1],
     bytes = as.integer(sz),
     md5 = md5,
     sha256 = sha,
@@ -514,13 +594,21 @@ for (nm in names(full_cohorts)) {
   )
   reg_blocks[[nm]] <- list(
     tier = "full_transcriptome",
+    n_samples = as.integer(ncol(ds$expr)),
     n_genes = as.integer(nrow(ds$expr)),
+    n_os = as.integer(cov$n_os),
+    n_os_events = as.integer(cov$n_os_events),
+    n_pfs = as.integer(cov$n_pfs),
+    n_pfs_events = as.integer(cov$n_pfs_events),
     gene_universe = "HGNC_protein_coding",
     annotation_version = as.character(ds$info$annotation_version)[1],
+    cancer_type = as.character(ds$info$cancer_type)[1],
+    treatment = as.character(ds$info$treatment)[1],
     url = "",
     doi = "",
     md5 = md5,
     sha256 = sha,
+    bytes = as.integer(sz),
     citation = as.character(ds$info$citation)[1],
     license_note = as.character(ds$info$license)[1]
   )
@@ -528,5 +616,25 @@ for (nm in names(full_cohorts)) {
 
 yaml::write_yaml(manifest, file.path(out_dir, "release_manifest.yml"))
 yaml::write_yaml(list(full_transcriptome_blocks = reg_blocks), file.path(out_dir, "cohort_registry_full_blocks.yml"))
+utils::write.csv(
+  do.call(rbind, surv_rows),
+  file = file.path(out_dir, "survival_coverage_summary.csv"),
+  row.names = FALSE
+)
+
+# Document Liu ↔ Van Allen patient-ID overlap note next to artifacts
+liu_note <- full_cohorts$liu_2019$info$overlap_van_allen_2015_note
+writeLines(
+  c(
+    "# Liu 2019 ↔ Van Allen 2015 patient overlap",
+    "",
+    as.character(liu_note)[1],
+    "",
+    paste0("overlap_n=", full_cohorts$liu_2019$info$overlap_van_allen_2015_n),
+    paste0("overlap_ids=", full_cohorts$liu_2019$info$overlap_van_allen_2015_ids)
+  ),
+  con = file.path(out_dir, "liu_2019_van_allen_overlap.txt")
+)
+
 message("Wrote artifacts under ", normalizePath(out_dir))
-message("Next: upload *.rds to Zenodo, then paste url/doi into inst/extdata/cohort_registry.yml full_transcriptome blocks (see data-raw/README.md).")
+message("Next: upload *.rds to Zenodo, then paste url/doi into inst/extdata/cohort_registry.yml full_transcriptome blocks (Faz 3).")

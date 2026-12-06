@@ -247,16 +247,45 @@ fetch_all_cohorts <- function(cohort_ids = NULL,
       call. = FALSE
     )
   }
-  paths <- vapply(cohort_ids, function(cid) {
-    fetch_cohort(
-      cid,
-      force = force,
-      quiet = quiet,
-      registry_path = registry_path,
-      timeout = timeout
+  paths <- character(length(cohort_ids))
+  names(paths) <- cohort_ids
+  failed <- character(0)
+  for (cid in cohort_ids) {
+    paths[[cid]] <- tryCatch(
+      fetch_cohort(
+        cid,
+        force = force,
+        quiet = quiet,
+        registry_path = registry_path,
+        timeout = timeout
+      ),
+      error = function(e) {
+        failed <<- c(failed, paste0(cid, ": ", conditionMessage(e)))
+        if (!isTRUE(quiet)) {
+          warning(
+            "fetch_all_cohorts: skipped '", cid, "': ", conditionMessage(e),
+            call. = FALSE
+          )
+        }
+        NA_character_
+      }
     )
-  }, character(1))
-  invisible(stats::setNames(paths, cohort_ids))
+  }
+  ok <- paths[!is.na(paths) & nzchar(paths)]
+  if (length(failed) > 0L && length(ok) == 0L) {
+    stop(
+      "fetch_all_cohorts failed for all cohorts:\n- ",
+      paste(failed, collapse = "\n- "),
+      call. = FALSE
+    )
+  }
+  if (length(failed) > 0L && !isTRUE(quiet)) {
+    message(
+      "fetch_all_cohorts: ", length(ok), "/", length(cohort_ids),
+      " cohort(s) cached; ", length(failed), " failed."
+    )
+  }
+  invisible(ok)
 }
 
 #' Load a cohort, preferring a cached full transcriptome when available
@@ -301,6 +330,17 @@ load_cohort <- function(cohort_id,
     )
   }
 
+  src <- .pick_chr_safe(entry$source_type)
+  if (!identical(src, "builtin")) {
+    stop(
+      "Cohort '", cohort_id, "' is registry-only (source_type=",
+      if (nzchar(src)) src else "remote",
+      ") with no bundled demo subset. Run fetch_cohort(\"", cohort_id,
+      "\") after Zenodo artifacts are published, or set prefer_full = TRUE ",
+      "once the full transcriptome is cached.",
+      call. = FALSE
+    )
+  }
   message(
     "Full transcriptome for '", cohort_id,
     "' is not cached; loading bundled demo subset (~",

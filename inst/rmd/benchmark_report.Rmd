@@ -420,12 +420,19 @@ if (has_bi || (is.list(bi_obj) && is.data.frame(bi_obj$skipped_cohorts) && nrow(
     "Per-gene scaling (<code>zscore</code>/<code>rank</code>) and predictor standardization are learned strictly inside each training fold. ",
     "<strong>Raw LRT p</strong> (<code>lrt_p</code>) and <strong>BH-adjusted LRT FDR</strong> (<code>lrt_p_adj_bh</code>) are reported in separate columns; ",
     "independent value requires <code>lrt_p_adj_bh &lt; 0.05</code>, positive adjusted effect, and positive paired CV <code>delta_auc_combined</code>. ",
-    "Cross-cohort synthesis uses sample-size weighted <strong>directional Stouffer Z</strong> (<code>combined_lrt_p</code>) so opposite-sign cohort effects ",
+    "Cross-cohort synthesis uses sample-size weighted <strong>directional Stouffer Z</strong> (<code>combined_lrt_p</code>, unadjusted raw <code>lrt_p</code>) so opposite-sign cohort effects ",
     "(<code>direction_conflict = YES</code>) cancel rather than inflating significance in the reference unsigned Fisher omnibus test (<code>fisher_omnibus_p</code>). ",
+    "Tier-1 independent-value claims still require <code>lrt_p_adj_bh &lt; 0.05</code>. ",
     "Cohorts with <strong>EPV &lt; 5</strong> or <strong>5 &le; VIF &lt; 10</strong> are exploratory; <strong>VIF &ge; 10</strong> aborts estimation as severe multicollinearity.</div>\n\n"
   ))
 
   if (isTRUE(has_bi)) {
+    p_bi <- tryCatch(SigBenchR::plot_beyond_infiltration(bi_obj), error = function(e) NULL)
+    if (!is.null(p_bi)) {
+      cat("### Paired CV Delta-AUC Forest\n\n")
+      print(p_bi)
+      cat("\n\n")
+    }
     sm_bi <- bi_obj$summary
     if (is.data.frame(sm_bi) && nrow(sm_bi) > 0L) {
       cat("### Cross-Cohort Directional Synthesis\n\n")
@@ -483,9 +490,11 @@ if (has_surv) {
   cat("\n\n## Clinical Benefit (Survival Benchmark)\n\n")
   cat(paste0(
     "<div class='sb-takeaway'><strong>Hypothesis Families & PH Diagnostic Note:</strong> ",
-    "Continuous Cox proportional hazards regression (<code>Raw Cox p</code> vs <code>Cox BH-Adjusted FDR</code>) and ",
-    "median-dichotomized Kaplan-Meier log-rank tests (<code>Raw Log-Rank p</code> vs <code>Log-Rank BH-Adjusted FDR</code>) ",
-    "test distinct statistical hypotheses and are BH-adjusted as separate families. ",
+    "Continuous Cox proportional hazards regression (<code>Raw Cox p</code> vs <code>Cox BH-Adjusted FDR</code>) uses ",
+    "<strong>direction-oriented</strong> scores (<code>lower_better</code> when signature direction is negative). ",
+    "Median-dichotomized Kaplan-Meier High/Low strata and log-rank tests use <strong>raw (unflipped) expression scores</strong> ",
+    "so High means high raw signature expression. Cox and Log-rank are BH-adjusted as separate families across the ",
+    "full cohort x signature x method grid from this call. ",
     "The Schoenfeld residual proportional hazards test (<code>PH Diagnostic p (Unadjusted)</code>, <code>ph_p</code>) ",
     "is a model assumption check rather than an efficacy p-value; it is intentionally left unadjusted so PH violations (<code>ph_p &lt; 0.05</code>) are never masked by FDR correction.</div>\n\n"
   ))

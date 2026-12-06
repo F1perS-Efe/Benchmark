@@ -22,7 +22,9 @@ generate_r_code(
   genes_down = NULL,
   weights = NULL,
   prefer_full = FALSE,
-  cohort_n_genes = NULL
+  cohort_n_genes = NULL,
+  heatmap_method = NULL,
+  compute_sd_sensitivity = TRUE
 )
 }
 \arguments{
@@ -74,6 +76,13 @@ a \code{fetch_all_cohorts()} comment. Default \code{FALSE} keeps the historical
 
 \item{cohort_n_genes}{Optional named integer vector of gene counts per cohort
 (written as comments when supplied).}
+
+\item{heatmap_method}{Optional locked active method for summarize/plot/report
+(defaults to \code{\link[=prefer_primary_method]{prefer_primary_method()}} with primary \code{"zscore"}).}
+
+\item{compute_sd_sensitivity}{If \code{TRUE} (default), emit
+\code{\link[=check_sd_sensitivity]{check_sd_sensitivity()}} in the script; set \code{FALSE} to match a Shiny run
+where SD sensitivity was disabled.}
 }
 \value{
 A single character string of R code separated by \verb{\\n}.

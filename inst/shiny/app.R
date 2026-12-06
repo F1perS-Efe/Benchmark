@@ -11,13 +11,81 @@ data(signatures_demo, package = "SigBenchR", envir = environment())
 )
 .sigbenchr_version <- tryCatch(
   as.character(utils::packageVersion("SigBenchR")),
-  error = function(e) "0.5.1"
+  error = function(e) "0.5.2"
 )
 
 # Fail-closed: yalniz run_app(allow_upload = TRUE) ile acilir
 .sigbenchr_allow_upload <- isTRUE(
   shiny::getShinyOption("sigbenchr_allow_upload", default = FALSE)
 )
+
+# Melanoma-first defaults: never auto-select non-melanoma / uncached remotes.
+# Uncached remotes are listed as notes only — never as checkbox values — so they
+# cannot enter input$datasets or trip "not in active pool" validation.
+.melanoma_cohort_ids <- c(
+  "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019", "liu_2019"
+)
+.bundled_melanoma_ids <- c(
+  "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019"
+)
+
+.registry_cohort_label_map <- function() {
+  base <- tryCatch(
+    SigBenchR::format_cohort_choice_labels(),
+    error = function(e) {
+      ids <- .bundled_melanoma_ids
+      stats::setNames(ids, ids)
+    }
+  )
+  ids <- unname(as.character(base))
+  labs <- names(base)
+  if (is.null(labs) || length(labs) != length(ids) || !any(nzchar(labs))) {
+    labs <- ids
+  }
+  stats::setNames(labs, ids)
+}
+
+.cohort_ui_state <- function(available_ids, extra_ids = character(0)) {
+  available_ids <- unique(as.character(available_ids))
+  available_ids <- available_ids[nzchar(available_ids)]
+  extra_ids <- unique(as.character(extra_ids))
+  label_map <- .registry_cohort_label_map()
+  registry_ids <- names(label_map)
+
+  # Selectable = only cohorts already in the active pool
+  selectable_ids <- unique(c(
+    intersect(registry_ids, available_ids),
+    intersect(extra_ids, available_ids),
+    intersect(.bundled_melanoma_ids, available_ids)
+  ))
+  # Preserve registry order, then extras
+  ordered <- c(
+    intersect(registry_ids, selectable_ids),
+    setdiff(selectable_ids, registry_ids)
+  )
+  labs <- vapply(ordered, function(id) {
+    if (id %in% names(label_map)) unname(label_map[[id]]) else id
+  }, character(1))
+  choices <- stats::setNames(ordered, labs)
+
+  missing_ids <- setdiff(registry_ids, available_ids)
+  missing_labs <- vapply(missing_ids, function(id) {
+    base_lab <- if (id %in% names(label_map)) unname(label_map[[id]]) else id
+    paste0(base_lab, " (indirilmedi — fetch_all_cohorts())")
+  }, character(1))
+
+  selected <- intersect(.melanoma_cohort_ids, available_ids)
+  if (length(selected) < 1L) {
+    selected <- intersect(.bundled_melanoma_ids, available_ids)
+  }
+
+  list(
+    choices = choices,
+    selected = selected,
+    missing_ids = missing_ids,
+    missing_labels = unname(missing_labs)
+  )
+}
 
 .validate_custom_signature <- function(genes_text = NULL,
                                       genes_up = NULL,
@@ -680,17 +748,18 @@ ui <- shiny::fluidPage(
         shiny::uiOutput("gene_bg_banner"),
         shiny::checkboxGroupInput(
           "datasets", "Cohorts (ICI)",
-          choices = tryCatch(
-            SigBenchR::format_cohort_choice_labels(),
-            error = function(e) c(
-              "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019"
-            )
-          ),
-          selected = c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019")
+          # Boot with bundled melanoma only; server refreshes once the local
+          # cache probe finishes (cached remotes become optional checkboxes).
+          choices = {
+            st0 <- .cohort_ui_state(available_ids = names(datasets_ici))
+            st0$choices
+          },
+          selected = .bundled_melanoma_ids
         ),
+        shiny::uiOutput("uncached_cohort_notes"),
         shiny::tags$p(
           class = "sb-hint",
-          "Default cohorts mix anti-CTLA4 and anti-PD1, and clinical benefit with RECIST. Inspect stratified meta summaries before trusting one pooled AUC."
+          "Default selection is melanoma cohorts in the active pool (bundled demos; liu_2019 only if cached). Cached non-melanoma remotes (imvigor210_2018, braun_2020) appear as unchecked options. Uncached remotes are listed below the boxes and cannot be selected until fetch_all_cohorts()."
         ),
         if (isTRUE(.sigbenchr_allow_upload)) {
           shiny::tags$details(
@@ -850,7 +919,7 @@ ui <- shiny::fluidPage(
             ),
             shiny::uiOutput("verdict_cards"),
             shiny::tags$h4(class = "sb-section", "AUC heatmap"),
-            shiny::plotOutput("heatmap", height = "320px"),
+            shiny::uiOutput("heatmap_ui"),
             shiny::uiOutput("overview_stat_alerts"),
             shiny::tags$h4(class = "sb-section", "Results table (ROC-AUC, PR-AUC & Null Permutation FDR)"),
             shiny::tags$details(
@@ -901,7 +970,7 @@ ui <- shiny::fluidPage(
             class = "sb-panel-block",
             shiny::checkboxInput(
               "stratify_by",
-              "Stratify by treatment / endpoint (stratify_by)",
+              "Stratify by cancer type / treatment / endpoint (stratify_by)",
               TRUE
             ),
             shiny::checkboxInput(
@@ -911,7 +980,7 @@ ui <- shiny::fluidPage(
             ),
             shiny::tags$p(
               class = "sb-hint",
-              "When checked, summary uses stratify_by = c(\"treatment\", \"endpoint_type\") (e.g. anti-CTLA4 clinical benefit vs anti-PD1 RECIST)."
+              "When checked, summary uses stratify_by = c(\"cancer_type\", \"treatment\", \"endpoint_type\") (e.g. melanoma anti-PD1 RECIST vs urothelial anti-PD-L1 vs rcc anti-PD1)."
             ),
             shiny::tags$h4(class = "sb-section", "Weighted summary (n + inverse-variance, Q, I2)"),
             if (requireNamespace("DT", quietly = TRUE)) {
@@ -1044,7 +1113,7 @@ ui <- shiny::fluidPage(
                 shiny::tags$li(shiny::tags$strong("delta_auc_combined / sd_delta_auc / [delta_min, delta_max]:"), " Paired cross-validated test AUC gain of the combined model over infiltration alone, with repeat-level standard deviation and Repeat SD / Range (min-max) across 5-repeat CV (preprocessing fit strictly inside each training fold; formal 95% CI requires >= 20 repeats)."),
                 shiny::tags$li(shiny::tags$strong("epv (Events Per Variable) & low_epv:"), " min(n_pos, n_neg) / 2 for the 2-predictor logistic model. When EPV < 5, maximum-likelihood estimates are exploratory."),
                 shiny::tags$li(shiny::tags$strong("vif (Variance Inflation Factor) & high_collinearity:"), " 1 / (1 - r^2) between signature and reference infiltration axis. VIF >= 5 warns of multicollinearity; VIF >= 10 aborts coefficient estimation as collinearity failure."),
-                shiny::tags$li(shiny::tags$strong("direction_conflict & combined_lrt_p (Directional Stouffer Z):"), " Cross-cohort synthesis uses sample-size weighted directional Stouffer Z so opposite-sign effects cancel rather than inflate significance.")
+                shiny::tags$li(shiny::tags$strong("direction_conflict & combined_lrt_p (Directional Stouffer Z):"), " Cross-cohort synthesis uses sample-size weighted directional Stouffer Z on raw (unadjusted) lrt_p so opposite-sign effects cancel. Treat combined_lrt_p as unadjusted synthesis; Tier-1 independent-value claims require lrt_p_adj_bh < 0.05 (n_independent / adds_independent_value).")
               )
             ),
             shiny::tags$h4(class = "sb-section", "Per-cohort adjusted logistic regression"),
@@ -1073,7 +1142,7 @@ ui <- shiny::fluidPage(
             shiny::tags$h4(class = "sb-section", "Clinical survival benchmark (Cox HR & Log-rank FDR)"),
             shiny::tags$p(
               class = "sb-hint",
-              "Evaluated only when sample_meta has time-to-event columns (os_time / os_event). The four built-in melanoma ICI cohorts ship without OS/PFS endpoints—load a user cohort with survival follow-up. Continuous Cox PH (p_adj_bh) and median-dichotomized Log-rank (logrank_p_adj_bh) are BH-adjusted as separate hypothesis families; Schoenfeld PH assumption test (ph_p) is left unadjusted as a model diagnostic."
+              "Evaluated when sample_meta has time-to-event columns (os_time / os_event; months). Bundled melanoma cohorts include OS (riaz_2017 / gide_2019 also PFS); remote Zenodo cohorts (imvigor210_2018, braun_2020, liu_2019) carry OS/PFS after fetch. Continuous Cox PH (p_adj_bh) uses direction-oriented scores (lower_better for direction=negative); median_surv_high / median_surv_low and Log-rank use raw (unflipped) expression strata. BH families are separate for Cox vs Log-rank; Schoenfeld ph_p is left unadjusted as a model diagnostic."
             ),
             shiny::uiOutput("survival_alerts"),
             if (requireNamespace("DT", quietly = TRUE)) {
@@ -1122,10 +1191,16 @@ ui <- shiny::fluidPage(
           ),
           shiny::div(
             class = "sb-panel-block",
+            shiny::tags$h4(class = "sb-section", "Manuscript Methods paragraph"),
+            shiny::tags$p(
+              class = "sb-hint",
+              "Copy-paste Methods + Limitations from the locked snapshot (rules MD5 + reproducibility hash)."
+            ),
+            shiny::verbatimTextOutput("methods_paragraph_text"),
             shiny::tags$h4(class = "sb-section", "Scientific limits and provenance"),
             shiny::tags$ul(
               shiny::tags$li("Research exploration tool only; not designed for clinical decisions."),
-              shiny::tags$li("Uses public melanoma ICI cohorts (datasets_ici) and demo signatures."),
+              shiny::tags$li("Bundled datasets_ici are melanoma demo gene subsets with OS(/PFS); registry adds remote urothelial/RCC/melanoma full transcriptomes via fetch_cohort()."),
               shiny::tags$li("Plots, R code, and HTML report are driven only by the results() snapshot (res, sigs, params)."),
               shiny::tags$li("Cytokine-5 includes derived_from (independent = FALSE); IFNG6 / Random3 are independent; Custom is independent = NA.")
             )
@@ -1147,7 +1222,11 @@ server <- function(input, output, session) {
   # Session-start local cache probe only (never hits the network).
   cached_full_cohorts <- local({
     out <- list()
-    for (cid in names(datasets_ici)) {
+    reg_ids <- tryCatch(
+      as.character(SigBenchR::list_cohort_registry()$cohort_id),
+      error = function(e) names(datasets_ici)
+    )
+    for (cid in unique(c(names(datasets_ici), reg_ids))) {
       ds <- tryCatch(
         suppressMessages(
           SigBenchR::load_cohort(
@@ -1175,6 +1254,57 @@ server <- function(input, output, session) {
     }
     c(base, user_datasets())
   })
+
+  .refresh_cohort_checkboxes <- function(selected = NULL) {
+    pool_ids <- names(active_dataset_pool())
+    user_ids <- names(user_datasets())
+    st <- .cohort_ui_state(
+      available_ids = pool_ids,
+      extra_ids = user_ids
+    )
+    if (is.null(selected)) {
+      selected <- st$selected
+    } else {
+      selected <- intersect(as.character(selected), pool_ids)
+      selected <- intersect(selected, unname(st$choices))
+    }
+    if (length(selected) < 1L) {
+      selected <- st$selected
+    }
+    shiny::updateCheckboxGroupInput(
+      session,
+      "datasets",
+      choices = st$choices,
+      selected = selected
+    )
+    uncached_notes(st$missing_labels)
+  }
+
+  uncached_notes <- shiny::reactiveVal(character(0))
+  output$uncached_cohort_notes <- shiny::renderUI({
+    labs <- uncached_notes()
+    if (length(labs) < 1L) {
+      # Before first refresh, show registry remotes missing from boot pool
+      st0 <- .cohort_ui_state(
+        available_ids = names(active_dataset_pool()),
+        extra_ids = names(user_datasets())
+      )
+      labs <- st0$missing_labels
+    }
+    if (length(labs) < 1L) return(NULL)
+    shiny::tags$div(
+      class = "sb-note",
+      shiny::tags$strong("Henüz indirilmemiş registry kohortları: "),
+      shiny::tags$ul(
+        lapply(labs, function(x) shiny::tags$li(x))
+      )
+    )
+  })
+
+  # Align selectable boxes with active pool (no network); uncached stay notes-only.
+  session$onFlushed(function() {
+    .refresh_cohort_checkboxes(selected = NULL)
+  }, once = TRUE)
 
   output$gene_bg_banner <- shiny::renderUI({
     sel <- as.character(input$datasets)
@@ -1246,14 +1376,9 @@ server <- function(input, output, session) {
     pool <- user_datasets()
     pool[[nm]] <- ds
     user_datasets(pool)
-    all_names <- c(names(datasets_ici), names(pool))
     cur_sel <- as.character(input$datasets)
     cur_sel <- cur_sel[nzchar(cur_sel)]
-    shiny::updateCheckboxGroupInput(
-      session, "datasets",
-      choices = all_names,
-      selected = unique(c(cur_sel, nm))
-    )
+    .refresh_cohort_checkboxes(selected = unique(c(cur_sel, nm)))
     msg <- paste0(
       "Added: ", nm,
       " | genes=", ds$info$n_genes,
@@ -1271,29 +1396,37 @@ server <- function(input, output, session) {
     shiny::req(input$registry_cohort)
     cid <- as.character(input$registry_cohort)[1]
     ds <- tryCatch(
-      SigBenchR::load_registered_cohort(cid),
+      suppressMessages(
+        SigBenchR::load_cohort(
+          cid,
+          prefer_full = TRUE,
+          allow_subset_fallback = TRUE
+        )
+      ),
       error = function(e) e
     )
     if (inherits(ds, "error")) {
-      registry_status_msg(paste0("Error: ", conditionMessage(ds)))
+      registry_status_msg(paste0(
+        "Error: ", conditionMessage(ds),
+        " Uncached remotes need SigBenchR::fetch_cohort(\"", cid, "\")."
+      ))
       return()
     }
-    pool <- user_datasets()
-    if (!cid %in% names(datasets_ici)) {
+    if (!cid %in% names(active_dataset_pool())) {
+      pool <- user_datasets()
       pool[[cid]] <- ds
       user_datasets(pool)
     }
-    all_names <- unique(c(names(datasets_ici), names(pool)))
     cur_sel <- as.character(input$datasets)
     cur_sel <- cur_sel[nzchar(cur_sel)]
-    shiny::updateCheckboxGroupInput(
-      session, "datasets",
-      choices = all_names,
-      selected = unique(c(cur_sel, cid))
-    )
+    .refresh_cohort_checkboxes(selected = unique(c(cur_sel, cid)))
     registry_status_msg(sprintf(
-      "Loaded '%s' (species=%s, genes=%d, samples=%d)",
-      cid, ds$info$species, nrow(ds$expr), ncol(ds$expr)
+      "Loaded '%s' (species=%s, genes=%d, samples=%d, subset=%s)",
+      cid,
+      if (!is.null(ds$info$species)) ds$info$species else "human",
+      nrow(ds$expr),
+      ncol(ds$expr),
+      isTRUE(ds$info$is_subset)
     ))
   })
 
@@ -1410,13 +1543,38 @@ server <- function(input, output, session) {
       compute_sd_sensitivity = isTRUE(input$compute_sd_sensitivity),
       sd_handling = as.character(input$sd_handling),
       match_expression = isTRUE(input$match_expression),
-      datasets = as.character(input$datasets),
+      datasets = {
+        raw_ds <- as.character(input$datasets)
+        raw_ds <- raw_ds[nzchar(raw_ds)]
+        # Never pass uncached remotes into run params
+        intersect(raw_ds, names(active_dataset_pool()))
+      },
       sig_choice = as.character(input$sig_choice),
       custom_genes = if (is.null(input$custom_genes)) "" else as.character(input$custom_genes),
       custom_genes_up = if (is.null(input$custom_genes_up)) "" else as.character(input$custom_genes_up),
       custom_genes_down = if (is.null(input$custom_genes_down)) "" else as.character(input$custom_genes_down),
       heatmap_method = hm_cur,
-      forest_signature = fs_cur
+      forest_signature = fs_cur,
+      beyond_inf_axis = {
+        ax <- if (!is.null(input$beyond_inf_axis) &&
+                  length(input$beyond_inf_axis) >= 1L &&
+                  nzchar(as.character(input$beyond_inf_axis)[1])) {
+          as.character(input$beyond_inf_axis)[1]
+        } else {
+          "CD8_T_Cell"
+        }
+        ax
+      },
+      beyond_inf_sig = {
+        bs <- if (!is.null(input$beyond_inf_sig) &&
+                  length(input$beyond_inf_sig) >= 1L &&
+                  nzchar(as.character(input$beyond_inf_sig)[1])) {
+          as.character(input$beyond_inf_sig)[1]
+        } else {
+          ""
+        }
+        bs
+      }
     )
   })
 
@@ -1467,9 +1625,11 @@ server <- function(input, output, session) {
     shiny::updateSelectInput(session, "beyond_inf_sig", choices = sigs, selected = sel_bi)
   })
 
-  # Secili kohortlara gore ROC / DeLong dataset secenekleri
+  # Secili kohortlara gore ROC / DeLong dataset secenekleri.
+  # Uncached remotes are never checkbox values; still intersect with pool.
   shiny::observeEvent(input$datasets, {
-    ds <- as.character(input$datasets)
+    pool_ids <- names(active_dataset_pool())
+    ds <- intersect(as.character(input$datasets), pool_ids)
     ds <- ds[nzchar(ds)]
     if (length(ds) < 1L) {
       return()
@@ -1483,8 +1643,8 @@ server <- function(input, output, session) {
   }, ignoreNULL = FALSE)
 
   results <- shiny::eventReactive(input$run, {
-    shiny::req(length(input$datasets) > 0, length(input$methods) > 0)
     params <- current_params()
+    shiny::req(length(params$datasets) > 0, length(params$methods) > 0)
     min_boot <- if (isTRUE(params$compute_pr)) 1L else 0L
     shiny::validate(
       shiny::need(
@@ -1508,12 +1668,12 @@ server <- function(input, output, session) {
       params$custom_genes_down
     )
     pool <- active_dataset_pool()
-    miss_ds <- setdiff(params$datasets, names(pool))
+    keep_ds <- intersect(params$datasets, names(pool))
     shiny::validate(shiny::need(
-      length(miss_ds) == 0L,
-      paste0("Unknown dataset: ", paste(miss_ds, collapse = ", "))
+      length(keep_ds) > 0L,
+      "No available cohorts selected. Keep at least one bundled melanoma cohort (or fetch remotes first)."
     ))
-    ds <- pool[params$datasets]
+    ds <- pool[keep_ds]
     hm_init <- as.character(params$heatmap_method)
     hm_init <- hm_init[nzchar(hm_init)]
     params$heatmap_method <- if (length(hm_init) >= 1L && hm_init[1] %in% params$methods) {
@@ -1569,20 +1729,52 @@ server <- function(input, output, session) {
       "n_boot", "n_perm", "seed",
       "compute_pr", "compute_null", "compute_sd_sensitivity", "sd_handling", "match_expression",
       "datasets", "sig_choice", "custom_genes",
-      "custom_genes_up", "custom_genes_down"
+      "custom_genes_up", "custom_genes_down",
+      "beyond_inf_axis", "beyond_inf_sig"
     )
     !identical(cur[keys], snap$params[keys])
   })
 
+  view_export_mismatch <- shiny::reactive({
+    snap <- tryCatch(results(), error = function(e) NULL)
+    if (is.null(snap) || is.null(snap$params)) {
+      return(FALSE)
+    }
+    view_hm <- if (!is.null(input$heatmap_method) &&
+                   length(input$heatmap_method) >= 1L &&
+                   nzchar(as.character(input$heatmap_method)[1])) {
+      as.character(input$heatmap_method)[1]
+    } else {
+      NA_character_
+    }
+    snap_hm <- as.character(snap$params$heatmap_method)[1]
+    is.finite(nchar(view_hm)) && nzchar(view_hm) && nzchar(snap_hm) &&
+      !identical(view_hm, snap_hm)
+  })
+
   output$stale_note <- shiny::renderUI({
+    notes <- list()
     if (isTRUE(stale_inputs())) {
-      shiny::div(
+      notes[[length(notes) + 1L]] <- shiny::div(
         class = "sb-stale",
         "Parameters changed - press 'Run analysis' to refresh results."
       )
-    } else {
-      NULL
     }
+    if (isTRUE(view_export_mismatch())) {
+      snap <- results()
+      notes[[length(notes) + 1L]] <- shiny::div(
+        class = "sb-stale",
+        sprintf(
+          "Active view method ('%s') differs from the locked export/verdict method ('%s'). Heatmaps and ROC use the view method; HTML report, publication bundle, and verdict cards use the snapshot method from the last Run.",
+          as.character(input$heatmap_method)[1],
+          as.character(snap$params$heatmap_method)[1]
+        )
+      )
+    }
+    if (length(notes) == 0L) {
+      return(NULL)
+    }
+    shiny::tagList(notes)
   })
 
   sd_sens_res <- shiny::reactive({
@@ -1634,10 +1826,10 @@ server <- function(input, output, session) {
       ),
       error = function(e) NULL
     )
-    bi_axis <- if (!is.null(input$beyond_inf_axis) &&
-                   length(input$beyond_inf_axis) >= 1L &&
-                   nzchar(as.character(input$beyond_inf_axis)[1])) {
-      as.character(input$beyond_inf_axis)[1]
+    # Lock beyond-infiltration axis to the run snapshot (not live UI)
+    bi_axis <- if (!is.null(snap$params$beyond_inf_axis) &&
+                   nzchar(as.character(snap$params$beyond_inf_axis)[1])) {
+      as.character(snap$params$beyond_inf_axis)[1]
     } else {
       "CD8_T_Cell"
     }
@@ -1763,7 +1955,7 @@ server <- function(input, output, session) {
       bg <- unique(as.character(snap$res$background_type[
         !is.na(snap$res$background_type) & nzchar(as.character(snap$res$background_type))
       ]))
-      if (any(bg %in% c("subsampled_panel_cohort", "partial_ortholog_mapped"))) {
+      if (any(bg %in% c("subsampled_panel_cohort", "partial_ortholog_subset"))) {
         honesty_items[[length(honesty_items) + 1L]] <- shiny::div(
           class = "sb-alert-item sb-alert-info",
           shiny::span(class = "sb-rule-id", "NULL-UNIVERSE"),
@@ -1931,7 +2123,7 @@ server <- function(input, output, session) {
     snap <- results()
     hm <- .validated_hm_method(snap)
     strat <- if (isTRUE(input$stratify_by)) {
-      c("treatment", "endpoint_type")
+      c("cancer_type", "treatment", "endpoint_type")
     } else {
       NULL
     }
@@ -2022,11 +2214,28 @@ server <- function(input, output, session) {
         genes_up = genes_up,
         genes_down = genes_down,
         prefer_full = prefer_full,
-        cohort_n_genes = cohort_n_genes
+        cohort_n_genes = cohort_n_genes,
+        heatmap_method = p$heatmap_method,
+        compute_sd_sensitivity = isTRUE(p$compute_sd_sensitivity)
       ),
       error = function(e) paste0("# Could not generate code: ", conditionMessage(e))
     )
     shiny::updateTextAreaInput(session, "r_code_text", value = code)
+  })
+
+  output$methods_paragraph_text <- shiny::renderText({
+    shiny::req(results())
+    snap <- results()
+    mp <- tryCatch(
+      SigBenchR::format_methods_paragraph(
+        results = snap$res,
+        params_list = snap$params,
+        report_model = report_model(),
+        manifest = reproducibility_manifest()
+      ),
+      error = function(e) list(text = paste("Could not build methods paragraph:", conditionMessage(e)))
+    )
+    mp$text
   })
 
   output$download_report <- shiny::downloadHandler(
@@ -2391,6 +2600,17 @@ server <- function(input, output, session) {
     cov
   })
 
+  output$heatmap_ui <- shiny::renderUI({
+    snap <- tryCatch(results(), error = function(e) NULL)
+    n_sig <- if (!is.null(snap) && is.data.frame(snap$res) && "signature" %in% names(snap$res)) {
+      length(unique(as.character(snap$res$signature)))
+    } else {
+      4L
+    }
+    h <- max(320L, min(720L, 80L + 36L * as.integer(n_sig)))
+    shiny::plotOutput("heatmap", height = paste0(h, "px"))
+  })
+
   output$heatmap <- shiny::renderPlot({
     shiny::req(results())
     snap <- results()
@@ -2714,7 +2934,7 @@ server <- function(input, output, session) {
           shiny::div(
             class = "sb-alert-item sb-alert-info",
             shiny::tags$strong("[SURVIVAL-DATA] No time-to-event columns in active cohorts: "),
-            "None of the currently selected snapshot cohorts contain overall survival columns (os_time / os_event). Built-in van_allen_2015 / hugo_2016 / riaz_2017 / gide_2019 matrices ship without OS/PFS; load a cohort with survival follow-up to populate Cox HR (p_adj_bh) and Log-rank (logrank_p_adj_bh) evaluations."
+            "None of the currently selected snapshot cohorts contain overall survival columns (os_time / os_event). Bundled melanoma cohorts and remote Zenodo cohorts normally include OS (and often PFS); check that the active pool loaded the intended datasets, or supply user cohorts with survival follow-up."
           )
         ),
         label = "Survival alerts"
@@ -2743,10 +2963,19 @@ server <- function(input, output, session) {
       cols <- c(
         "cohort", "signature", "method", "endpoint", "n_samples", "n_events",
         "hr", "hr_ci_low", "hr_ci_high", "cox_p", "p_adj_bh", "c_index",
-        "logrank_p", "logrank_p_adj_bh", "median_surv_high", "median_surv_low",
+        "logrank_p", "logrank_p_adj_bh",
+        "median_surv_high", "median_surv_low",
         "ph_p", "ph_violated", "small_sample", "surv_note"
       )
-      .dt_round(sb[, intersect(cols, names(sb)), drop = FALSE])
+      out <- sb[, intersect(cols, names(sb)), drop = FALSE]
+      # Clarify KM strata are raw expression (not Cox-oriented)
+      if ("median_surv_high" %in% names(out)) {
+        names(out)[names(out) == "median_surv_high"] <- "median_surv_high_raw"
+      }
+      if ("median_surv_low" %in% names(out)) {
+        names(out)[names(out) == "median_surv_low"] <- "median_surv_low_raw"
+      }
+      .dt_round(out)
     })
   } else NULL
 
@@ -2756,9 +2985,17 @@ server <- function(input, output, session) {
     cols <- c(
       "cohort", "signature", "method", "n_samples", "n_events",
       "hr", "cox_p", "p_adj_bh", "logrank_p", "logrank_p_adj_bh",
+      "median_surv_high", "median_surv_low",
       "ph_p", "ph_violated"
     )
-    sb[, intersect(cols, names(sb)), drop = FALSE]
+    out <- sb[, intersect(cols, names(sb)), drop = FALSE]
+    if ("median_surv_high" %in% names(out)) {
+      names(out)[names(out) == "median_surv_high"] <- "median_surv_high_raw"
+    }
+    if ("median_surv_low" %in% names(out)) {
+      names(out)[names(out) == "median_surv_low"] <- "median_surv_low_raw"
+    }
+    out
   })
 
   beyond_inf_res <- shiny::reactive({
@@ -2889,47 +3126,13 @@ server <- function(input, output, session) {
   })
 
   output$beyond_inf_plot <- shiny::renderPlot({
-    bi <- beyond_inf_res()$per_cohort
+    bi <- beyond_inf_res()
     shiny::validate(shiny::need(
-      is.data.frame(bi) && nrow(bi) > 0L && any(is.finite(bi$delta_auc_combined)),
+      is.list(bi) && is.data.frame(bi$per_cohort) &&
+        nrow(bi$per_cohort) > 0L && any(is.finite(bi$per_cohort$delta_auc_combined)),
       "No finite cross-validated delta-AUC values available to plot."
     ))
-    df <- bi[is.finite(bi$delta_auc_combined), , drop = FALSE]
-    df$cohort_label <- sprintf("%s (n=%d, EPV=%.1f)", df$cohort, df$n, df$epv)
-    df$cohort_label <- factor(df$cohort_label, levels = rev(unique(df$cohort_label)))
-    df$status_label <- .translate_analysis_status(df$analysis_status)
-
-    df$err_low <- if ("delta_min" %in% names(df)) {
-      ifelse(is.finite(df$delta_auc_ci_low), df$delta_auc_ci_low, df$delta_min)
-    } else {
-      df$delta_auc_ci_low
-    }
-    df$err_high <- if ("delta_max" %in% names(df)) {
-      ifelse(is.finite(df$delta_auc_ci_high), df$delta_auc_ci_high, df$delta_max)
-    } else {
-      df$delta_auc_ci_high
-    }
-
-    ggplot2::ggplot(
-      df,
-      ggplot2::aes(x = .data$delta_auc_combined, y = .data$cohort_label, color = .data$status_label)
-    ) +
-      ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
-      ggplot2::geom_errorbar(
-        ggplot2::aes(xmin = .data$err_low, xmax = .data$err_high),
-        orientation = "y",
-        width = 0.2,
-        na.rm = TRUE
-      ) +
-      ggplot2::geom_point(size = 2.8) +
-      ggplot2::labs(
-        title = "Paired Cross-Validated Delta-AUC Beyond Infiltration",
-        subtitle = "Delta-AUC = AUC(signature + infiltration) - AUC(infiltration alone); error bars: Repeat SD / Range (min-max)",
-        x = "Paired CV Delta-AUC (Repeat SD / Range (min-max))",
-        y = "Cohort (sample size & EPV)",
-        color = "Model diagnostic status"
-      ) +
-      ggplot2::theme_bw(base_size = 12)
+    SigBenchR::plot_beyond_infiltration(bi)
   })
 
   .format_beyond_inf_df <- function(pc) {

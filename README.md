@@ -40,7 +40,7 @@ res <- run_benchmark(
   compute_pr = TRUE,
   n_boot = 200L,
   compute_null = TRUE,
-  n_perm = 200L,
+  n_perm = 1000L,
   match_expression = TRUE,
   seed = 42L
 )
@@ -110,7 +110,7 @@ Shiny arayüzü varsayılan olarak tüm yerleşik literatür imzalarını ve ger
 6. **Sağkalım Hipotez Aileleri (`run_survival_benchmark()`):**
    - Sürekli Cox PH regresyonu (`cox_p` $\to$ `p_adj_bh`) ve medyan-dikotomize Kaplan-Meier log-rank testi (`logrank_p` $\to$ `logrank_p_adj_bh`) ayrı hipotez aileleri olarak bağımsız BH düzeltmesine tabi tutulur.
    - Schoenfeld artıkları orantısal tehlike varsayımı kontrolü (`ph_p`, `ph_violated`) bir model tanı testi olduğundan FDR düzeltmesiyle gizlenmemesi için kasıtlı olarak ham bırakılır.
-   - Yerleşik dört melanoma ICI kohortunun (`van_allen_2015`, `hugo_2016`, `riaz_2017`, `gide_2019`) paket/`full_transcriptome` nesnelerinde **`os_time`/`os_event` ve `pfs_time`/`pfs_event` yoktur**; survival API kullanıcı veya harici kohort meta verisi gerektirir.
+   - Yerleşik dört melanoma ICI kohortunun (`van_allen_2015`, `hugo_2016`, `riaz_2017`, `gide_2019`) paket `sample_meta` nesnelerinde **`os_time`/`os_event` (ay)** vardır; `riaz_2017` ve `gide_2019` ayrıca **`pfs_time`/`pfs_event`** taşır. Registry v2.0 uzak kohortları (`imvigor210_2018`, `braun_2020`, `liu_2019`) Zenodo full-transcriptome katmanında OS/PFS taşır. Eksik kaynak satırları NA bırakılır.
 
 7. **Raporlama ve Publication Bundle (`export_report()`, `export_publication_bundle()`, `build_reproducibility_manifest()`):**
    - HTML raporu ve `.zip` Publication Bundle (`fig_auc_heatmap.{png,pdf}`, `fig_auc_forest.{png,pdf}`, `fig_roc_curves.{png,pdf}`, tam hassasiyetli CSV tabloları, `analysis_objects.rds`, `manifest.json`, `figure_legends.txt`) ham ve düzeltilmiş p-değerlerini ayrı başlıklar altında ve tüm Faz 4–7 tanı bayraklarıyla birlikte dışa aktarır.
@@ -124,7 +124,7 @@ Shiny arayüzü varsayılan olarak tüm yerleşik literatür imzalarını ve ger
 | `riaz_2017` | 49 | 10 | 23 | 16 | FPKM | linear | GEO GSE91061 (`PRCR`→`PR`, `UNK` dışlandı) |
 | `gide_2019` | 41 | 19 | 16 | 6 | normalized counts | linear | GitHub Gide/Quek |
 
-- **Alt-Örneklenmiş Paket Kohortları vs Tam Transkriptom:** Paket boyutunu <5 MB tutmak için `datasets_ici` kohortları ~2.800 gen içerir (`background_type = "subsampled_panel_cohort"`, $n < 10.000$). Bu nedenle rastgele dış imzalarda gen kapsaması ~%14–15 olabilir. Tam protein-kodlayan transkriptomlar ($n \ge 15.000$, `background_type = "full_transcriptome"`) Zenodo’da yayınlanmıştır ([DOI: 10.5281/zenodo.24782800](https://doi.org/10.5281/zenodo.24782800)); `fetch_all_cohorts()` ile tek komutla indirilip MD5/SHA256 doğrulanır, ardından `load_cohort(id, prefer_full = TRUE)` ile kullanılır. `van_allen_2015` kaynak TPM matrisinde CCL3/CCL4/CCL5/CCL18 yoktur (Chemokine_12 coverage ~%67; GEP 17/18). Yerel özel kohortlar için `read_user_dataset()` veya `load_cohort_bundle()` geçerlidir.
+- **Alt-Örneklenmiş Paket Kohortları vs Tam Transkriptom:** Paket boyutunu <5 MB tutmak için `datasets_ici` kohortları ~2.800 gen içerir (`background_type = "subsampled_panel_cohort"`, $n < 10.000$). Bu nedenle rastgele dış imzalarda gen kapsaması ~%14–15 olabilir. Tam protein-kodlayan transkriptomlar ($n \ge 15.000$, `background_type = "full_transcriptome"`; 7 kohort: melanoma + urothelial + RCC) Zenodo **v2.0.0**’da yayınlanmıştır ([version DOI: 10.5281/zenodo.24865363](https://doi.org/10.5281/zenodo.24865363); [concept DOI: 10.5281/zenodo.24782799](https://doi.org/10.5281/zenodo.24782799)); `fetch_all_cohorts()` ile tek komutla indirilip MD5/SHA256 doğrulanır, ardından `load_cohort(id, prefer_full = TRUE)` ile kullanılır. `van_allen_2015` kaynak TPM matrisinde CCL3/CCL4/CCL5/CCL18 yoktur (Chemokine_12 coverage ~%67; GEP 17/18). Yerel özel kohortlar için `read_user_dataset()` veya `load_cohort_bundle()` geçerlidir.
 
 ## Lisans
 

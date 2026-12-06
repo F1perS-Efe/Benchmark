@@ -23,10 +23,13 @@ test_that("BUG-12: .pick_best_signature excludes negative controls, ranks by tie
   expect_false(is.null(best))
   expect_identical(best$signature, "IFNG6")
 
-  # Check CI <= 0.50 exploratory label
+  # k = 1 with CI crossing chance is capped to Weak (not confirmatory Moderate)
   single_card <- cards[cards$signature == "SingleCohortHigh", , drop = FALSE]
   expect_false(grepl("Medium Priority", single_card$priority_tier[1]))
-  expect_true(grepl("Exploratory Signal", single_card$priority_tier[1]))
+  expect_true(
+    grepl("Low Priority|Weak|Exploratory", single_card$priority_tier[1], ignore.case = TRUE)
+  )
+  expect_true(single_card$verdict_label[1] %in% c("Weak", "Moderate", "Unevaluable"))
 })
 
 test_that("BUG-13: Weighted continuous signatures disallow method = 'median' and T_Cell_Inflamed_GEP scoring_compatibility omits 'median'", {

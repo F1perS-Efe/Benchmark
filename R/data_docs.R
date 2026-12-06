@@ -18,7 +18,10 @@
 #' ~2800 gen/kohort: demo imza genleri + `seed = 42` tarafsiz null havuzu).
 #' Tam transkriptom (~16k-19.5k protein-kodlayan gen) paket disinda yayinlanir;
 #' `fetch_cohort()` / `load_cohort(prefer_full = TRUE)` ile onbellege alinir.
-#' Liu 2019 (cBioPortal) S3 403 nedeniyle dahil edilmedi.
+#' Registry v2.0 ayrica uzak tam-transkriptom kohortlari listeler:
+#' `imvigor210_2018` (urothelial), `braun_2020` (rcc, nivolumab-only),
+#' `liu_2019` (melanoma; `van_allen_2015` ile string ID overlap = 0, ikisi de
+#' phs000452 ile iliskili).
 #'
 #' Klinik etiket notlari:
 #' - `van_allen_2015`: anti-CTLA-4; IMS ikili **klinik yarar** (clinical benefit)
@@ -27,6 +30,11 @@
 #'   `riaz_2017` 16 SD + once anti-CTLA-4 maruziyeti tasir.
 #' - `gide_2019`: yalniz `PD1_*_PRE` monoterapi (`n = 41`); normalizasyon
 #'   "normalized counts"; `ipiPD1_*` kombinasyon dahil degil.
+#'
+#' Sagkalim (`sample_meta`, birim ay): tum paketlenmis kohortlarda
+#' `os_time`/`os_event` (1=olay, 0=sansur); `riaz_2017` ve `gide_2019` ayrica
+#' `pfs_time`/`pfs_event`. Eksik kaynak satirlari NA (uydurma yok).
+#' `info$survival_time_unit = "months"`.
 #'
 #' @format Isimli liste: `van_allen_2015`, `hugo_2016`, `riaz_2017`, `gide_2019`.
 #' @examples

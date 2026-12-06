@@ -239,12 +239,65 @@ test_that("fetch_cohort refuses empty URL without network", {
   })
 })
 
+test_that("fetch_all_cohorts reports partial success and fails only when all fail", {
+  withr::with_tempdir({
+    cache_dir <- file.path(getwd(), "cache_partial")
+    dir.create(cache_dir)
+    withr::with_envvar(c(SIGBENCHR_CACHE_DIR = cache_dir), {
+      toy <- .make_toy_cohort(n_genes = 20L, n_samples = 8L, is_subset = FALSE)
+      rds_ok <- file.path(getwd(), "ok_full.rds")
+      saveRDS(toy, rds_ok)
+      md5_ok <- unname(tools::md5sum(rds_ok))
+      sha_ok <- digest::digest(file = rds_ok, algo = "sha256")
+      url_ok <- paste0("file://", normalizePath(rds_ok, winslash = "/"))
+      reg_path <- file.path(getwd(), "reg_partial.yml")
+      .write_test_registry(
+        reg_path, "hugo_2016",
+        url = url_ok, md5 = md5_ok, sha256 = sha_ok
+      )
+      # Second cohort has empty URL -> fetch fails for that id only
+      reg <- yaml::read_yaml(reg_path)
+      reg$cohorts[["van_allen_2015"]]$full_transcriptome$url <- ""
+      yaml::write_yaml(reg, reg_path)
+
+      expect_warning(
+        paths <- fetch_all_cohorts(
+          cohort_ids = c("hugo_2016", "van_allen_2015"),
+          quiet = FALSE,
+          registry_path = reg_path
+        ),
+        "skipped"
+      )
+      expect_true("hugo_2016" %in% names(paths))
+      expect_false("van_allen_2015" %in% names(paths))
+      expect_true(file.exists(paths[["hugo_2016"]]))
+
+      expect_error(
+        fetch_all_cohorts(
+          cohort_ids = "van_allen_2015",
+          quiet = TRUE,
+          registry_path = reg_path
+        ),
+        "failed for all"
+      )
+    })
+  })
+})
+
 test_that("list_cohort_registry exposes new tier columns and builtins remain source_type builtin", {
   tbl <- list_cohort_registry()
   expect_true(all(c("tier", "gene_universe", "sha256", "url", "doi") %in% names(tbl)))
-  expect_true(all(tbl$source_type == "builtin"))
-  expect_true(all(tbl$tier == "builtin_subset"))
-  expect_true(all(c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019") %in% tbl$cohort_id))
+  expect_true(all(c(
+    "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019",
+    "imvigor210_2018", "braun_2020", "liu_2019"
+  ) %in% tbl$cohort_id))
+  builtin <- tbl[tbl$cohort_id %in% c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019"), , drop = FALSE]
+  remote <- tbl[tbl$cohort_id %in% c("imvigor210_2018", "braun_2020", "liu_2019"), , drop = FALSE]
+  expect_true(all(builtin$source_type == "builtin"))
+  expect_true(all(builtin$tier == "builtin_subset"))
+  expect_true(all(remote$source_type == "remote"))
+  expect_true(all(remote$tier == "full_transcriptome"))
+  expect_true(all(c("melanoma", "urothelial", "rcc") %in% unique(tbl$cancer_type)))
 })
 
 test_that("datasets_ici info carries subset metadata", {

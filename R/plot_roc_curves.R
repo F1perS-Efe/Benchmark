@@ -74,15 +74,25 @@ plot_roc_curves <- function(datasets,
   }
 
   if (length(curve_rows) == 0L) {
-    stop("No ROC curves available to plot.", call. = FALSE)
+    stop(
+      "No ROC curves available to plot for dataset '", dataset_name,
+      "' with the selected signatures/method.",
+      call. = FALSE
+    )
   }
   df <- do.call(rbind, curve_rows)
+  # Compact legend: signature name only; AUC in subtitle / facets when many curves
+  n_sig <- length(unique(df$signature))
   lab <- unique(df[, c("signature", "auc", "auc_ci_low", "auc_ci_high")])
-  lab$label <- ifelse(
-    is.finite(lab$auc_ci_low) & is.finite(lab$auc_ci_high),
-    sprintf("%s (AUC=%.3f [%.3f-%.3f])", lab$signature, lab$auc, lab$auc_ci_low, lab$auc_ci_high),
-    sprintf("%s (AUC=%.3f)", lab$signature, lab$auc)
-  )
+  if (n_sig <= 4L) {
+    lab$label <- ifelse(
+      is.finite(lab$auc_ci_low) & is.finite(lab$auc_ci_high),
+      sprintf("%s (AUC=%.3f [%.3f-%.3f])", lab$signature, lab$auc, lab$auc_ci_low, lab$auc_ci_high),
+      sprintf("%s (AUC=%.3f)", lab$signature, lab$auc)
+    )
+  } else {
+    lab$label <- as.character(lab$signature)
+  }
   df$label <- lab$label[match(df$signature, lab$signature)]
   n_tot <- df$n[1]
   n_pos_tot <- df$n_pos[1]
@@ -93,7 +103,7 @@ plot_roc_curves <- function(datasets,
     "Dashed line: chance level (AUC = 0.50)"
   }
 
-  ggplot2::ggplot(
+  p <- ggplot2::ggplot(
     df,
     ggplot2::aes(x = .data$fpr, y = .data$tpr, color = .data$label)
   ) +
@@ -105,7 +115,11 @@ plot_roc_curves <- function(datasets,
       subtitle = sub_txt,
       x = "1 - Specificity (False Positive Rate)",
       y = "Sensitivity (True Positive Rate)",
-      color = "Signature (95% DeLong CI)"
+      color = if (n_sig <= 4L) "Signature (95% DeLong CI)" else "Signature"
     ) +
     theme_sigbenchr(base_size = 12)
+  if (n_sig > 4L) {
+    p <- p + ggplot2::guides(color = ggplot2::guide_legend(ncol = 2))
+  }
+  p
 }

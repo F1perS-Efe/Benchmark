@@ -69,7 +69,12 @@ test_that("P2-F3: run_benchmark automatically maps mouse cohorts via species='mo
 test_that("P2-F3: cohort registry lists builtins, registers local rds/csv with MD5 verification", {
   reg_builtin <- list_cohort_registry()
   expect_true(all(c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019") %in% reg_builtin$cohort_id))
-  expect_true(all(reg_builtin$source_type == "builtin"))
+  expect_true(all(
+    reg_builtin$source_type[reg_builtin$cohort_id %in% c(
+      "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019"
+    )] == "builtin"
+  ))
+  expect_true(all(c("imvigor210_2018", "braun_2020", "liu_2019") %in% reg_builtin$cohort_id))
 
   ds_b <- load_registered_cohort("hugo_2016")
   expect_identical(ds_b$info$species, "human")

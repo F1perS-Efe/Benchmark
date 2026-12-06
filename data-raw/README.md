@@ -4,9 +4,13 @@ The packaged `datasets_ici` object is a **demo gene subset** (~2,800 genes) kept
 
 ## Prerequisites
 
-- R >= 4.2 with packages: `yaml`, `digest`, `withr`, `readxl`
-- Network access on the first run (GEO / GitHub / NCBI / ENA)
+- R >= 4.2 with packages: `yaml`, `digest`, `withr`, `readxl` (plus `jsonlite` once to cache cBioPortal clinical CSV)
+- Network access on the first run (GEO / GitHub / NCBI / ENA / cBioPortal / Liulab Gide.rda)
 - Existing `data/datasets_ici.rda` (integrity check against packaged sample IDs)
+
+### Packaged OS/PFS (Faz 1)
+
+`Rscript data-raw/prepare_ici_datasets.R` joins real OS(/PFS) into `datasets_ici` `sample_meta` (months; event `1`/`0`). See `PROVENANCE.md` and `ici_survival_summary.csv`. Do not invent missing times.
 
 ## Build
 

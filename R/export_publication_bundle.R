@@ -199,6 +199,7 @@ export_publication_bundle <- function(results,
   }
 
   # Optional ROC curves for the first evaluable cohort when datasets & signatures are available
+  wrote_roc <- FALSE
   if (is.list(params_list$datasets) && length(params_list$datasets) > 0L &&
       is.list(params_list$signatures) && length(params_list$signatures) > 0L) {
     roc_ds <- names(params_list$datasets)[1]
@@ -222,7 +223,31 @@ export_publication_bundle <- function(results,
         filename = file.path(work_dir, "fig_roc_curves.pdf"),
         plot = p_roc, width = 7.5, height = 5
       )
+      wrote_roc <- TRUE
     }
+  }
+
+  # Beyond-infiltration delta-AUC forest (when available)
+  wrote_bi <- FALSE
+  bi_for_plot <- if (!is.null(report_model$tier2$beyond_infiltration)) {
+    report_model$tier2$beyond_infiltration
+  } else {
+    beyond_inf
+  }
+  p_bi <- tryCatch(
+    plot_beyond_infiltration(bi_for_plot),
+    error = function(e) NULL
+  )
+  if (!is.null(p_bi)) {
+    ggplot2::ggsave(
+      filename = file.path(work_dir, "fig_beyond_infiltration.png"),
+      plot = p_bi, width = 8, height = 4.5, dpi = 300
+    )
+    ggplot2::ggsave(
+      filename = file.path(work_dir, "fig_beyond_infiltration.pdf"),
+      plot = p_bi, width = 8, height = 4.5
+    )
+    wrote_bi <- TRUE
   }
 
   # 2) Publication CSV tables (full numeric precision preserved; NA written as NA)
@@ -305,6 +330,22 @@ export_publication_bundle <- function(results,
   }
   bg_txt <- if (length(bg_types) > 0L) paste(bg_types, collapse = ", ") else "Not run (compute_null = FALSE)"
 
+  methods_blk <- tryCatch(
+    format_methods_paragraph(
+      results = results,
+      params_list = params_list,
+      report_model = report_model,
+      manifest = manifest
+    ),
+    error = function(e) NULL
+  )
+  if (is.list(methods_blk) && nzchar(methods_blk$text)) {
+    writeLines(
+      c("SigBenchR Methods & Limitations (copy-paste)", methods_blk$text),
+      con = file.path(work_dir, "methods_paragraph.txt")
+    )
+  }
+
   legend_lines <- c(
     "SigBenchR Publication Bundle - Figure Legends & Methods Summary",
     "================================================================",
@@ -355,23 +396,71 @@ export_publication_bundle <- function(results,
       }
     })(),
     "",
-    "Bundle Contents & Figure Legends:",
-    sprintf(
-      "- fig_auc_heatmap.{png,pdf}: Signature x cohort ROC-AUC heatmap (%s). Cells below %.0f%% gene coverage are shaded grey.",
-      method, 100 * as.numeric(coverage_threshold)
-    ),
-    sprintf(
-      "- fig_auc_forest.{png,pdf}: Cohort-level ROC-AUC forest plot for %s (%s) with DeLong 95%% CIs and logit-AUC REML + HKSJ summary.",
-      signature, method
-    ),
-    "- fig_roc_curves.{png,pdf}: Cohort ROC curves with DeLong 95% CIs and sample counts (when cohort expression data are provided).",
+    "Bundle Contents & Figure Legends:"
+  )
+  if (isTRUE(has_hm)) {
+    legend_lines <- c(
+      legend_lines,
+      sprintf(
+        "- fig_auc_heatmap.{png,pdf}: Signature x cohort ROC-AUC heatmap (%s). Cells below %.0f%% gene coverage are shaded grey.",
+        method, 100 * as.numeric(coverage_threshold)
+      )
+    )
+  } else {
+    legend_lines <- c(legend_lines, "- fig_auc_heatmap: SKIPPED (no evaluable cells for the locked method).")
+  }
+  if (isTRUE(has_fr)) {
+    legend_lines <- c(
+      legend_lines,
+      sprintf(
+        "- fig_auc_forest.{png,pdf}: Cohort-level ROC-AUC forest plot for %s (%s) with DeLong 95%% CIs and logit-AUC REML + HKSJ summary.",
+        signature, method
+      )
+    )
+  } else {
+    legend_lines <- c(legend_lines, "- fig_auc_forest: SKIPPED (no evaluable rows for the locked signature/method).")
+  }
+  if (isTRUE(wrote_roc)) {
+    legend_lines <- c(
+      legend_lines,
+      "- fig_roc_curves.{png,pdf}: Cohort ROC curves with DeLong 95% CIs and sample counts."
+    )
+  } else {
+    legend_lines <- c(legend_lines, "- fig_roc_curves: SKIPPED (no evaluable ROC or datasets/signatures not supplied).")
+  }
+  if (isTRUE(wrote_bi)) {
+    legend_lines <- c(
+      legend_lines,
+      "- fig_beyond_infiltration.{png,pdf}: Paired CV delta-AUC forest beyond the reference infiltration axis (Repeat SD / Range)."
+    )
+  } else {
+    legend_lines <- c(legend_lines, "- fig_beyond_infiltration: SKIPPED (no finite beyond-infiltration delta-AUC).")
+  }
+  legend_lines <- c(
+    legend_lines,
     "- table_cohort_metrics.csv: Full-precision cohort x signature x method ROC-AUC, PR-AUC (with tie_fraction, small_positive_class, n_boot_valid, ci_unreliable), and null permutation metrics (null_p, null_p_adj_bh, null_p_adj_bh_global, background_type, universe_size).",
     "- table_meta_summary.csv: Logit-AUC REML + HKSJ meta-analysis summary.",
     "- table_tier1_verdicts.csv & table_tier1_alerts.csv: Rule-based signature verdict cards (verdict_label, why_text, null/NegCtrl/beyond-infiltration/SD statuses) and statistical diagnostic alerts.",
     "- table_beyond_infiltration_per_cohort.csv & table_beyond_infiltration_summary.csv: Adjusted logistic regression, paired CV delta-AUC Repeat SD / Range (min-max), EPV, VIF, BH-adjusted LRT, and directional Stouffer Z synthesis.",
     "- table_survival_benchmark.csv: Cox HR (cox_p, p_adj_bh), Log-rank (logrank_p, logrank_p_adj_bh), and unadjusted Schoenfeld PH diagnostics (ph_p, ph_violated).",
-    "- analysis_objects.rds & manifest.json: Machine-readable R objects and deterministic reproducibility manifest."
+    "- analysis_objects.rds & manifest.json: Machine-readable R objects and deterministic reproducibility manifest.",
+    "- methods_paragraph.txt: Manuscript-ready Methods + Limitations paragraphs (rules MD5 + reproducibility hash).",
+    paste0(
+      "- Generated figure files: ",
+      paste(list.files(work_dir, pattern = "^fig_"), collapse = ", ")
+    )
   )
+  if (is.list(methods_blk) && nzchar(methods_blk$methods)) {
+    legend_lines <- c(
+      legend_lines,
+      "",
+      "Methods (copy-paste):",
+      methods_blk$methods,
+      "",
+      "Limitations (copy-paste):",
+      methods_blk$limitations
+    )
+  }
   writeLines(legend_lines, con = file.path(work_dir, "figure_legends.txt"))
 
   if (isTRUE(zip)) {

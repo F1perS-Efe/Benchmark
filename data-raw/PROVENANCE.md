@@ -215,10 +215,43 @@ RECIST CR/PR vs PD (IMS binary üzerinden PR/PD/SD etiketleri). `sd_handling`:
 
 ---
 
-## Dahil edilmeyen kohort
+## OS / PFS sağkalım sütunları (Faz 1)
 
-**Liu 2019** (cBioPortal): betik açıkça S3 **403** / erişim engeli nedeniyle
-atlanır; Paket A’da dört kohort kalır. URL indirme listesinde yoktur.
+Tüm zamanlar **ay (`months`)** biriminde; olay kodlaması **`1 = olay`, `0 = sansür`**.
+Eksik kaynak satırları **NA** bırakılır (uydurma yok). `info$survival_time_unit = "months"`.
+
+| Kohort | Kaynak | OS | PFS | Not |
+|--------|--------|----|-----|-----|
+| `van_allen_2015` | cBioPortal `skcm_dfci_2015` (`OS_MONTHS`, `OS_STATUS`) | ~40/42 | yok | `Pat20`, `Pat91` cBioPortal klinikinde yok → NA |
+| `hugo_2016` | GEO GSE78220 soft (`overall survival (days)`, `vital status`) | ~25/26 | yok | `Pt8` soft’ta OS days = NA → NA; gün `/ 30.4375` |
+| `riaz_2017` | `riazn/bms038_analysis` `bms038_clinical_data.csv` | 49/49 | 49/49 | `OS_SOR`/`PFS_SOR`: kaynak **0=olay, 1=sansür** → çevrilir; gün → ay |
+| `gide_2019` | Liulab `PD1highCD8Tscore` `Gide$clinic` (Cancer Cell 2019 klinik alanları; ERR anahtarı, PRE mono) | 41/41 | 41/41 | `status` Alive/Dead; `Progressed` Yes/No; gün → ay |
+
+Özet tablo: `data-raw/ici_survival_summary.csv` (prepare sonrası yazılır).
+
+## Zenodo full-transcriptome v2 (Faz 2)
+
+Paket tarball’ında yalnızca dört melanoma **demo alt kümesi** kalır.
+Tam protein-kodlayan matrisler `data-raw/release_artifacts/` altında üretilir
+(`Rscript data-raw/build_full_cohorts.R`); Git’e / CRAN’a gömülmez.
+
+| Kohort | Kanser | Tedavi | Expression kaynağı | OS/PFS |
+|--------|--------|--------|--------------------|-------|
+| `van_allen_2015` … `gide_2019` | melanoma | (mevcut) | aynı prepare kaynakları + NCBI protein-coding | Faz 1 ile aynı join’ler |
+| `imvigor210_2018` | urothelial | anti-PD-L1 | Genentech `IMvigor210CoreBiologies_1.0.1` `cds` counts | `os` / `censOS` (ay; 1=ölüm) |
+| `braun_2020` | ccRCC | anti-PD-1 **yalnız NIVOLUMAB** | Nat Med MOESM2 S4A RNA + S1 klinik | `OS`/`OS_CNSR`, `PFS`/`PFS_CNSR` (1=olay); everolimus hariç |
+| `liu_2019` | melanoma | anti-PD-1 | Nat Med MOESM3 TPM + MOESM4 Table 1 | `OS`/`dead`, `PFS`/`progressed` (gün→ay) |
+
+Gen kapısı: NCBI `type_of_gene == protein-coding`, `n_genes ∈ [15000, 20500]`.
+
+### Liu 2019 ↔ Van Allen 2015 hasta çakışması
+
+Her iki çalışma da dbGaP **`phs000452`** ile ilişkilidir; ID şemaları farklıdır
+(`Patient*` vs `Pat*`). Faz 2 build’inde string `patient_id` kesişimi
+hesaplanır ve `data-raw/release_artifacts/liu_2019_van_allen_overlap.txt` ile
+`info$overlap_van_allen_2015_*` alanlarına yazılır. **Sıfır string overlap,
+biyolojik hasta overlap’inin sıfır olduğunu kanıtlamaz** — kullanıcılar
+meta-analizde bağımsız kohort varsayımını bu nota göre değerlendirmelidir.
 
 ---
 

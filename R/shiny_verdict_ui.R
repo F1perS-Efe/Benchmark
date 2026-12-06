@@ -44,6 +44,40 @@ render_verdict_cards <- function(cards, glossary = NULL) {
     )
   }
 
+  red_flags <- character(0)
+  for (i in seq_len(nrow(cards))) {
+    if (isTRUE(cards$exploratory_meta[i])) {
+      red_flags <- c(red_flags, paste0(cards$signature[i], ": small-k exploratory meta"))
+    }
+    if (isTRUE(cards$coverage_warn[i])) {
+      red_flags <- c(red_flags, paste0(cards$signature[i], ": low gene coverage"))
+    }
+    if (isTRUE(cards$circularity_warn[i])) {
+      red_flags <- c(red_flags, paste0(cards$signature[i], ": reference-axis circularity"))
+    }
+    if (grepl("Failed|fail", as.character(cards$null_status[i]), ignore.case = TRUE)) {
+      red_flags <- c(red_flags, paste0(cards$signature[i], ": null control failed"))
+    }
+    if (grepl("Sensitive|Similar", as.character(cards$sd_status[i]), ignore.case = TRUE) ||
+        grepl("Similar", as.character(cards$negctrl_status[i]), ignore.case = TRUE)) {
+      red_flags <- c(red_flags, paste0(cards$signature[i], ": NegCtrl or SD-policy caution"))
+    }
+  }
+  red_flags <- unique(red_flags[nzchar(red_flags)])
+  flag_banner <- if (length(red_flags) > 0L) {
+    shiny::div(
+      class = "sb-alert-item",
+      shiny::tags$strong("Decision red flags: "),
+      paste(red_flags, collapse = "; ")
+    )
+  } else {
+    shiny::div(
+      class = "sb-alert-item sb-alert-info",
+      shiny::tags$strong("Decision red flags: "),
+      "None for the active method snapshot."
+    )
+  }
+
   cards_ui <- lapply(seq_len(nrow(cards)), function(i) {
     row <- cards[i, , drop = FALSE]
     verdict <- if ("verdict_label" %in% names(row) && nzchar(as.character(row$verdict_label[1]))) {
@@ -81,6 +115,11 @@ render_verdict_cards <- function(cards, glossary = NULL) {
     }
     cov_lab <- if (isTRUE(row$coverage_warn[1])) "Low" else "OK"
     circ_lab <- if (isTRUE(row$circularity_warn[1])) "Flagged" else "OK"
+    chain <- if ("rule_chain" %in% names(row) && nzchar(as.character(row$rule_chain[1]))) {
+      as.character(row$rule_chain[1])
+    } else {
+      as.character(row$rule_id[1])
+    }
 
     detail_items <- Filter(
       Negate(is.null),
@@ -96,6 +135,10 @@ render_verdict_cards <- function(cards, glossary = NULL) {
         shiny::tags$li(
           shiny::tags$strong("Circularity: "),
           if (isTRUE(row$circularity_warn[1])) "Reference-axis overlap flagged" else "No circular overlap flag"
+        ),
+        shiny::tags$li(
+          shiny::tags$strong("Rule chain: "),
+          chain
         )
       )
     )
@@ -113,6 +156,11 @@ render_verdict_cards <- function(cards, glossary = NULL) {
         shiny::span(class = "sb-verdict-ci", auc_meta)
       ),
       shiny::tags$p(class = "sb-verdict-why", why),
+      shiny::tags$p(
+        class = "sb-hint",
+        shiny::tags$strong("Rules: "),
+        chain
+      ),
       shiny::div(
         class = "sb-verdict-pills",
         pill("Null", row$null_status[1]),
@@ -137,5 +185,8 @@ render_verdict_cards <- function(cards, glossary = NULL) {
       )
     )
   })
-  shiny::div(class = "sb-verdict-grid", cards_ui)
+  shiny::tagList(
+    flag_banner,
+    shiny::div(class = "sb-verdict-grid", cards_ui)
+  )
 }

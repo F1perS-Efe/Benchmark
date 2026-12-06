@@ -1,133 +1,326 @@
+# SigBenchR cohort registry v2.0 (7 cohorts)
+#
+# Zenodo version record: 24865363  DOI: 10.5281/zenodo.24865363
+# Zenodo concept DOI: 10.5281/zenodo.24782799
+# File URL pattern: https://zenodo.org/records/24865363/files/<cohort_id>_full_transcriptome.rds?download=1
+
 cohorts:
   van_allen_2015:
-    source_type: "builtin"
-    species: "human"
-    cancer_type: "melanoma"
-    treatment: "anti-CTLA4"
-    endpoint_type: "clinical_benefit"
-    normalization: "TPM"
-    scale: "linear"
+    source_type: builtin
+    species: human
+    cancer_type: melanoma
+    treatment: anti-CTLA4
+    endpoint_type: clinical_benefit
+    normalization: TPM
+    scale: linear
     n_samples: 42
     n_genes: 2800
-    file_path: ""
-    meta_path: ""
-    md5: ""
-    tier: "builtin_subset"
-    gene_universe: "builtin_demo_subset"
-    annotation_version: ""
-    is_subset: true
-    url: ""
-    doi: ""
-    sha256: ""
-    citation: "Van Allen et al., Science 2015"
-    license_note: "Public research use; cite original publication"
+    file_path: ''
+    meta_path: ''
+    md5: ''
+    tier: builtin_subset
+    gene_universe: builtin_demo_subset
+    annotation_version: ''
+    is_subset: yes
+    url: ''
+    doi: ''
+    sha256: ''
+    citation: Van Allen et al., Science 2015
+    license_note: Original publication / dbGaP phs000452; research use
+    has_os: yes
+    has_pfs: no
+    n_os: 40
+    n_os_events: 27
+    n_pfs: 0
+    n_pfs_events: 0
     full_transcriptome:
-      tier: "full_transcriptome"
+      tier: full_transcriptome
+      n_samples: 42
       n_genes: 18697
-      gene_universe: "HGNC_protein_coding"
-      annotation_version: "NCBI_Homo_sapiens.gene_info_protein-coding"
-      url: "https://zenodo.org/records/24782800/files/van_allen_2015_full_transcriptome.rds?download=1"
-      doi: "10.5281/zenodo.24782800"
-      md5: "ca063ce1356d4bbbf0f7de9d4089a907"
-      sha256: "8f3611ee96079a60bd0b370fa42267c76831b81fe8aa652dc35915c119310b39"
-      citation: "Van Allen et al., Science 2015"
-      license_note: "Public research use; cite original publication"
+      n_os: 40
+      n_os_events: 27
+      n_pfs: 0
+      n_pfs_events: 0
+      gene_universe: HGNC_protein_coding
+      annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+      url: https://zenodo.org/records/24865363/files/van_allen_2015_full_transcriptome.rds?download=1
+      doi: 10.5281/zenodo.24865363
+      md5: 989df63c63282fecf718dc6b899fa9a8
+      sha256: 882088d3ac3450a90d2bc466da4a1b04f31ffb0c1672becad7cab6b29573c630
+      bytes: 1371268
+      citation: Van Allen et al., Science 2015
+      license_note: Original publication / dbGaP phs000452; research use
   hugo_2016:
-    source_type: "builtin"
-    species: "human"
-    cancer_type: "melanoma"
-    treatment: "anti-PD1"
-    endpoint_type: "RECIST"
-    normalization: "FPKM"
-    scale: "linear"
+    source_type: builtin
+    species: human
+    cancer_type: melanoma
+    treatment: anti-PD1
+    endpoint_type: RECIST
+    normalization: FPKM
+    scale: linear
     n_samples: 26
     n_genes: 2800
-    file_path: ""
-    meta_path: ""
-    md5: ""
-    tier: "builtin_subset"
-    gene_universe: "builtin_demo_subset"
-    annotation_version: ""
-    is_subset: true
-    url: ""
-    doi: ""
-    sha256: ""
-    citation: "Hugo et al., Cell 2016"
-    license_note: "GEO open access; cite original publication"
+    file_path: ''
+    meta_path: ''
+    md5: ''
+    tier: builtin_subset
+    gene_universe: builtin_demo_subset
+    annotation_version: ''
+    is_subset: yes
+    url: ''
+    doi: ''
+    sha256: ''
+    citation: Hugo et al., Cell 2016
+    license_note: GEO open access; cite original publication
+    has_os: yes
+    has_pfs: no
+    n_os: 25
+    n_os_events: 11
+    n_pfs: 0
+    n_pfs_events: 0
     full_transcriptome:
-      tier: "full_transcriptome"
+      tier: full_transcriptome
+      n_samples: 26
       n_genes: 17148
-      gene_universe: "HGNC_protein_coding"
-      annotation_version: "NCBI_Homo_sapiens.gene_info_protein-coding"
-      url: "https://zenodo.org/records/24782800/files/hugo_2016_full_transcriptome.rds?download=1"
-      doi: "10.5281/zenodo.24782800"
-      md5: "14c8a214622b43b760fc248b06df2366"
-      sha256: "a142bc916e583af6459612098416dea65203c854015b4f10bab265c6bc88188d"
-      citation: "Hugo et al., Cell 2016"
-      license_note: "GEO open access; cite original publication"
+      n_os: 25
+      n_os_events: 11
+      n_pfs: 0
+      n_pfs_events: 0
+      gene_universe: HGNC_protein_coding
+      annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+      url: https://zenodo.org/records/24865363/files/hugo_2016_full_transcriptome.rds?download=1
+      doi: 10.5281/zenodo.24865363
+      md5: c27fe646080febe947c49759077dc28f
+      sha256: d320b335f0f7d199ecaff8345a63d878b606dcac1c5b5541d1540b9179b24d53
+      bytes: 1689060
+      citation: Hugo et al., Cell 2016
+      license_note: GEO open access; cite original publication
   riaz_2017:
-    source_type: "builtin"
-    species: "human"
-    cancer_type: "melanoma"
-    treatment: "anti-PD1"
-    endpoint_type: "RECIST"
-    normalization: "FPKM"
-    scale: "linear"
+    source_type: builtin
+    species: human
+    cancer_type: melanoma
+    treatment: anti-PD1
+    endpoint_type: RECIST
+    normalization: FPKM
+    scale: linear
     n_samples: 49
     n_genes: 2800
-    file_path: ""
-    meta_path: ""
-    md5: ""
-    tier: "builtin_subset"
-    gene_universe: "builtin_demo_subset"
-    annotation_version: ""
-    is_subset: true
-    url: ""
-    doi: ""
-    sha256: ""
-    citation: "Riaz et al., Cell 2017"
-    license_note: "GEO open access; cite original publication"
+    file_path: ''
+    meta_path: ''
+    md5: ''
+    tier: builtin_subset
+    gene_universe: builtin_demo_subset
+    annotation_version: ''
+    is_subset: yes
+    url: ''
+    doi: ''
+    sha256: ''
+    citation: Riaz et al., Cell 2017
+    license_note: GEO open access; cite original publication
+    has_os: yes
+    has_pfs: yes
+    n_os: 49
+    n_os_events: 32
+    n_pfs: 49
+    n_pfs_events: 42
     full_transcriptome:
-      tier: "full_transcriptome"
+      tier: full_transcriptome
+      n_samples: 49
       n_genes: 18294
-      gene_universe: "HGNC_protein_coding"
-      annotation_version: "NCBI_Homo_sapiens.gene_info_protein-coding"
-      url: "https://zenodo.org/records/24782800/files/riaz_2017_full_transcriptome.rds?download=1"
-      doi: "10.5281/zenodo.24782800"
-      md5: "85b2aa9209da422717d73962994e4d8b"
-      sha256: "38ea0307907741e3a95a1bd016bacb98975ef763ad7445f324692f190b5c4f68"
-      citation: "Riaz et al., Cell 2017"
-      license_note: "GEO open access; cite original publication"
+      n_os: 49
+      n_os_events: 32
+      n_pfs: 49
+      n_pfs_events: 42
+      gene_universe: HGNC_protein_coding
+      annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+      url: https://zenodo.org/records/24865363/files/riaz_2017_full_transcriptome.rds?download=1
+      doi: 10.5281/zenodo.24865363
+      md5: 317e47068d51fd1cf6fca749ac881873
+      sha256: 056fbb004babdb4620ea20023aec71b53722432c47b8a98054ce113bf01849c8
+      bytes: 5899360
+      citation: Riaz et al., Cell 2017
+      license_note: GEO open access; cite original publication
   gide_2019:
-    source_type: "builtin"
-    species: "human"
-    cancer_type: "melanoma"
-    treatment: "anti-PD1"
-    endpoint_type: "RECIST"
-    normalization: "normalized_counts"
-    scale: "linear"
+    source_type: builtin
+    species: human
+    cancer_type: melanoma
+    treatment: anti-PD1
+    endpoint_type: RECIST
+    normalization: normalized_counts
+    scale: linear
     n_samples: 41
     n_genes: 2800
-    file_path: ""
-    meta_path: ""
-    md5: ""
-    tier: "builtin_subset"
-    gene_universe: "builtin_demo_subset"
-    annotation_version: ""
-    is_subset: true
-    url: ""
-    doi: ""
-    sha256: ""
-    citation: "Gide et al., Cancer Cell 2019"
-    license_note: "Public research use; cite original publication"
+    file_path: ''
+    meta_path: ''
+    md5: ''
+    tier: builtin_subset
+    gene_universe: builtin_demo_subset
+    annotation_version: ''
+    is_subset: yes
+    url: ''
+    doi: ''
+    sha256: ''
+    citation: Gide et al., Cancer Cell 2019
+    license_note: ENA PRJEB23709 / original publication; research use
+    has_os: yes
+    has_pfs: yes
+    n_os: 41
+    n_os_events: 24
+    n_pfs: 41
+    n_pfs_events: 29
     full_transcriptome:
-      tier: "full_transcriptome"
+      tier: full_transcriptome
+      n_samples: 41
       n_genes: 16248
-      gene_universe: "HGNC_protein_coding"
-      annotation_version: "NCBI_Homo_sapiens.gene_info_protein-coding"
-      url: "https://zenodo.org/records/24782800/files/gide_2019_full_transcriptome.rds?download=1"
-      doi: "10.5281/zenodo.24782800"
-      md5: "48dddcb2aefe6a03ab6470c889c68ed2"
-      sha256: "038a1ec51b594765c307a4cef9854e20e097474feb1429417ed6b874bc3f0e40"
-      citation: "Gide et al., Cancer Cell 2019"
-      license_note: "Public research use; cite original publication"
+      n_os: 41
+      n_os_events: 24
+      n_pfs: 41
+      n_pfs_events: 29
+      gene_universe: HGNC_protein_coding
+      annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+      url: https://zenodo.org/records/24865363/files/gide_2019_full_transcriptome.rds?download=1
+      doi: 10.5281/zenodo.24865363
+      md5: 0e87a08c6f4ce730ea2892a644c82b57
+      sha256: 9b49261939c8e6b64d156f255b1f7fa43923a61a4f0fdbe0dce3064377de16af
+      bytes: 1240068
+      citation: Gide et al., Cancer Cell 2019
+      license_note: ENA PRJEB23709 / original publication; research use
+  imvigor210_2018:
+    source_type: remote
+    species: human
+    cancer_type: urothelial
+    treatment: anti-PD-L1
+    endpoint_type: RECIST
+    normalization: raw_counts
+    scale: linear
+    n_samples: 298
+    n_genes: 17692
+    file_path: ''
+    meta_path: ''
+    md5: ''
+    tier: full_transcriptome
+    gene_universe: HGNC_protein_coding
+    annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+    is_subset: no
+    url: https://zenodo.org/records/24865363/files/imvigor210_2018_full_transcriptome.rds?download=1
+    doi: 10.5281/zenodo.24865363
+    sha256: ''
+    citation: Mariathasan et al., Nature 2018
+    license_note: Research use; cite Mariathasan et al., Nature 2018; EGA EGAS00001002556
+    has_os: yes
+    has_pfs: no
+    n_os: 298
+    n_os_events: 189
+    n_pfs: 0
+    n_pfs_events: 0
+    full_transcriptome:
+      tier: full_transcriptome
+      n_samples: 298
+      n_genes: 17692
+      n_os: 298
+      n_os_events: 189
+      n_pfs: 0
+      n_pfs_events: 0
+      gene_universe: HGNC_protein_coding
+      annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+      url: https://zenodo.org/records/24865363/files/imvigor210_2018_full_transcriptome.rds?download=1
+      doi: 10.5281/zenodo.24865363
+      md5: d07fbddc8cfadd1f09731bdd39dcfd3b
+      sha256: 76897851afc9a956f16a9741f424c3be91caf09fa1f9ea8c409cca1649ca1ad7
+      bytes: 8114040
+      citation: Mariathasan et al., Nature 2018
+      license_note: Research use; cite Mariathasan et al., Nature 2018; EGA EGAS00001002556
+  braun_2020:
+    source_type: remote
+    species: human
+    cancer_type: rcc
+    treatment: anti-PD1
+    endpoint_type: RECIST
+    normalization: UQ_TPM_log2
+    scale: log2
+    n_samples: 172
+    n_genes: 17813
+    file_path: ''
+    meta_path: ''
+    md5: ''
+    tier: full_transcriptome
+    gene_universe: HGNC_protein_coding
+    annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+    is_subset: no
+    url: https://zenodo.org/records/24865363/files/braun_2020_full_transcriptome.rds?download=1
+    doi: 10.5281/zenodo.24865363
+    sha256: ''
+    citation: Braun et al., Nature Medicine 2020
+    license_note: Public research use; cite Braun et al., Nature Medicine 2020
+    has_os: yes
+    has_pfs: yes
+    n_os: 172
+    n_os_events: 115
+    n_pfs: 172
+    n_pfs_events: 155
+    full_transcriptome:
+      tier: full_transcriptome
+      n_samples: 172
+      n_genes: 17813
+      n_os: 172
+      n_os_events: 115
+      n_pfs: 172
+      n_pfs_events: 155
+      gene_universe: HGNC_protein_coding
+      annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+      url: https://zenodo.org/records/24865363/files/braun_2020_full_transcriptome.rds?download=1
+      doi: 10.5281/zenodo.24865363
+      md5: b53400c609ac5605fb65dee50af6ee7e
+      sha256: d50b4d0e2349f0ae7bb07f273d1970f784c2ea49adc56b9eca03821dfa0a9e9c
+      bytes: 10154552
+      citation: Braun et al., Nature Medicine 2020
+      license_note: Public research use; cite Braun et al., Nature Medicine 2020
+  liu_2019:
+    source_type: remote
+    species: human
+    cancer_type: melanoma
+    treatment: anti-PD1
+    endpoint_type: RECIST
+    normalization: TPM
+    scale: linear
+    n_samples: 119
+    n_genes: 16440
+    file_path: ''
+    meta_path: ''
+    md5: ''
+    tier: full_transcriptome
+    gene_universe: HGNC_protein_coding
+    annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+    is_subset: no
+    url: https://zenodo.org/records/24865363/files/liu_2019_full_transcriptome.rds?download=1
+    doi: 10.5281/zenodo.24865363
+    sha256: ''
+    citation: Liu et al., Nature Medicine 2019
+    license_note: Public research use; cite Liu et al., Nature Medicine 2019; raw
+      dbGaP phs000452.v3.p1
+    has_os: yes
+    has_pfs: yes
+    n_os: 119
+    n_os_events: 61
+    n_pfs: 119
+    n_pfs_events: 85
+    note: String patient_id overlap with van_allen_2015 is 0 (Pat* vs Patient*); both
+      relate to phs000452 — zero string overlap does not prove zero biological overlap.
+    full_transcriptome:
+      tier: full_transcriptome
+      n_samples: 119
+      n_genes: 16440
+      n_os: 119
+      n_os_events: 61
+      n_pfs: 119
+      n_pfs_events: 85
+      gene_universe: HGNC_protein_coding
+      annotation_version: NCBI_Homo_sapiens.gene_info_protein-coding
+      url: https://zenodo.org/records/24865363/files/liu_2019_full_transcriptome.rds?download=1
+      doi: 10.5281/zenodo.24865363
+      md5: fc0808f618171c4074116b1e61111757
+      sha256: 5629b4badf6b92e3f51b6266148e9ae396ef33ce88bc8f7dd8f806c9ba367223
+      bytes: 5354092
+      citation: Liu et al., Nature Medicine 2019
+      license_note: Public research use; cite Liu et al., Nature Medicine 2019; raw
+        dbGaP phs000452.v3.p1

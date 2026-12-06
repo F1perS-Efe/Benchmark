@@ -1,5 +1,26 @@
+# SigBenchR 0.5.2
+
+* **Zenodo v2.0 cohort registry:** `cohort_registry.yml` lists 7 cohorts
+  (4 bundled melanoma subsets + remote `imvigor210_2018` urothelial,
+  `braun_2020` rcc nivolumab-only, `liu_2019` melanoma) with full-transcriptome
+  checksums and OS/PFS coverage fields; Zenodo URL/DOI left blank for post-upload
+  fill-in. Shiny stratifies by `cancer_type`/`treatment`/`endpoint_type`; survival
+  UI/Methods text reflects bundled OS(/PFS). `generate_r_code()` emits
+  `load_cohort()` for remote registry IDs. Liu↔Van Allen string-ID overlap note
+  documented in registry/PROVENANCE.
+
 # SigBenchR 0.5.1
 
+* **Reference-standard audit (K1–K4, O1–O10, V1/V2/V4/V6):** View vs export
+  honesty banner; `generate_r_code` user-cohort/weights parity; survival KM-raw
+  vs Cox-oriented labels; ortholog banner string fix; Stouffer unadjusted
+  synthesis note; pool-only 2D null breaks + `match_failed`; YAML evidence-tier
+  cleanup (`min_ci_low >= chance_level`, k<3 Weak/Unevaluable cap); weighted
+  primary → `mean`; survival direction via `normalize_roc_direction`; dynamic
+  publication-bundle legend + beyond-infiltration figure; Methods paragraph
+  (`format_methods_paragraph`); verdict red-flag card + rule-ID chain; cohort
+  contribution docs/template; README `n_perm=1000` / fetch partial-success
+  messaging aligned with Shiny defaults.
 * **Scientific honesty (audit follow-up):** Unified gene-background thresholds
   (`n < 10000` narrow/demo, `n >= 15000` full transcriptome, intermediate
   otherwise) across null `background_type`, reports, manifests, README, and
@@ -7,9 +28,8 @@
   predictor only with `method = "mean"` on log2 expression
   (`weights_as_published`); other methods warn. Documented Van Allen source TPM
   missing `CCL3/4/5/18`, Myeloid_Suppression bulk IFN/CD8 co-variation,
-  Stouffer signs from `beta_adjusted` (with `delta_auc_sign_conflict`), and that
-  built-in ICI cohorts lack OS/PFS endpoints. Added report alerts
-  `R_SOURCE_GENE_GAP` / `R_MYELOID_BULK_CAVEAT`.
+  Stouffer signs from `beta_adjusted` (with `delta_auc_sign_conflict`).
+  Added report alerts `R_SOURCE_GENE_GAP` / `R_MYELOID_BULK_CAVEAT`.
 
 # SigBenchR 0.5.0
 

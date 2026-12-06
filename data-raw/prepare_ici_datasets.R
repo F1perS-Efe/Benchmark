@@ -76,6 +76,8 @@ parse_geo_soft_samples <- function(soft_gz) {
       response_alt = unname(vals["response"]),
       visit = unname(vals["visit (pre or on treatment)"]),
       biopsy_time = unname(vals["biopsy time"]),
+      os_days = unname(vals["overall survival (days)"]),
+      vital_status = unname(vals["vital status"]),
       stringsAsFactors = FALSE
     )
   })
@@ -267,6 +269,26 @@ download_if_missing(
   file.path(cache_dir, "gide_ena.tsv")
 )
 
+# Survival clinical sources (OS/PFS -> months; event 1=event, 0=censored)
+source("data-raw/survival_join_helpers.R")
+download_if_missing(
+  "https://raw.githubusercontent.com/riazn/bms038_analysis/master/data/bms038_clinical_data.csv",
+  file.path(cache_dir, "bms038_clinical_data.csv")
+)
+download_if_missing(
+  "https://github.com/Liulab/PD1highCD8Tscore/raw/master/data/Gide.rda",
+  file.path(cache_dir, "Liulab_Gide.rda")
+)
+fetch_cbioportal_patient_clinical(
+  "skcm_dfci_2015",
+  file.path(cache_dir, "skcm_dfci_2015_clinical.csv"),
+  attribute_ids = c("OS_MONTHS", "OS_STATUS")
+)
+extract_gide_liulab_clinic_csv(
+  file.path(cache_dir, "Liulab_Gide.rda"),
+  file.path(cache_dir, "gide_2019_liulab_clinic.csv")
+)
+
 # Liu 2019: cBioPortal S3 403 — atlandi (Paket A, 4 kohort).
 message("Liu 2019 (cBioPortal mel_dfci_2019): S3 403 Forbidden — atlandi.")
 
@@ -316,6 +338,11 @@ va_meta <- data.frame(
 )
 va_meta <- va_meta[!is.na(va_meta$response_label), , drop = FALSE]
 va_mat <- va_mat[, va_meta$sample_id, drop = FALSE]
+va_meta <- attach_survival_van_allen(
+  va_meta,
+  file.path(cache_dir, "skcm_dfci_2015_clinical.csv")
+)
+assert_survival_join(va_meta, colnames(va_mat), "van_allen_2015", min_os_complete = 40L)
 
 va_out <- finalize_dataset(
   va_mat,
@@ -327,10 +354,11 @@ va_out <- finalize_dataset(
     treatment = "anti-CTLA4",
     endpoint_type = "clinical_benefit",
     cancer_type = "melanoma",
-    source = "GitHub vanallenlab/VanAllen_CTLA4_Science_RNASeq_TPM (TPM_RSEM_VAScience2015.txt); klinik: xmuyulab/ims_gene_signature mel_van_cli_data.csv",
+    survival_time_unit = "months",
+    source = "GitHub vanallenlab/VanAllen_CTLA4_Science_RNASeq_TPM (TPM_RSEM_VAScience2015.txt); klinik: xmuyulab/ims_gene_signature mel_van_cli_data.csv; OS: cBioPortal skcm_dfci_2015 (OS_MONTHS/OS_STATUS)",
     license = "Veri orijinal yayina / dbGaP phs000452 tabi; paket egitim/arastirma amaclidir",
     citation = "Van Allen et al., Science 2015",
-    description = "Pre-treatment melanoma anti-CTLA4 (ipilimumab) RNA-seq TPM; n_pos=19 klinik yarar (IMS binary response)"
+    description = "Pre-treatment melanoma anti-CTLA4 (ipilimumab) RNA-seq TPM; n_pos=19 klinik yarar (IMS binary response); OS months from cBioPortal"
   )
 )
 datasets_ici$van_allen_2015 <- va_out$dataset
@@ -383,6 +411,8 @@ hugo_meta <- data.frame(
 )
 hugo_meta <- hugo_meta[!is.na(hugo_meta$response_label), , drop = FALSE]
 hugo_mat <- hugo_mat[, hugo_meta$sample_id, drop = FALSE]
+hugo_meta <- attach_survival_hugo_soft(hugo_meta, hugo_soft)
+assert_survival_join(hugo_meta, colnames(hugo_mat), "hugo_2016", min_os_complete = 24L)
 
 hugo_out <- finalize_dataset(
   hugo_mat,
@@ -394,10 +424,11 @@ hugo_out <- finalize_dataset(
     treatment = "anti-PD1",
     endpoint_type = "RECIST",
     cancer_type = "melanoma",
-    source = "GEO GSE78220 (GSE78220_PatientFPKM.xlsx + family.soft)",
+    survival_time_unit = "months",
+    source = "GEO GSE78220 (GSE78220_PatientFPKM.xlsx + family.soft); OS from soft overall survival (days)/vital status",
     license = "GEO acik erisim; orijinal yayina atif zorunlu",
     citation = "Hugo et al., Cell 2016",
-    description = "Pre-treatment melanoma anti-PD1 RNA-seq FPKM; Pt16 on-tx ve Pt27 pseudo-rep temizlendi"
+    description = "Pre-treatment melanoma anti-PD1 RNA-seq FPKM; Pt16 on-tx ve Pt27 pseudo-rep temizlendi; OS months from GEO soft"
   )
 )
 datasets_ici$hugo_2016 <- hugo_out$dataset
@@ -465,6 +496,11 @@ riaz_meta <- data.frame(
 riaz_meta <- riaz_meta[!is.na(riaz_meta$response_label), , drop = FALSE]
 riaz_mat <- riaz_mat[, riaz_meta$sample_id, drop = FALSE]
 riaz_meta$response_raw <- NULL
+riaz_meta <- attach_survival_riaz_bms038(
+  riaz_meta,
+  file.path(cache_dir, "bms038_clinical_data.csv")
+)
+assert_survival_join(riaz_meta, colnames(riaz_mat), "riaz_2017", min_os_complete = 45L)
 
 riaz_out <- finalize_dataset(
   riaz_mat,
@@ -476,10 +512,11 @@ riaz_out <- finalize_dataset(
     treatment = "anti-PD1",
     endpoint_type = "RECIST",
     cancer_type = "melanoma",
-    source = "GEO GSE91061 (BMS038 FPKM + family.soft); PRCR->PR, UNK excluded",
+    survival_time_unit = "months",
+    source = "GEO GSE91061 (BMS038 FPKM + family.soft); PRCR->PR, UNK excluded; OS/PFS: riazn/bms038_analysis bms038_clinical_data.csv (OS_SOR 0=event)",
     license = "GEO acik erisim; orijinal yayina atif zorunlu",
     citation = "Riaz et al., Cell 2017",
-    description = "Pre-treatment melanoma anti-PD1 (nivolumab) FPKM; bir hasta = bir Pre ornek"
+    description = "Pre-treatment melanoma anti-PD1 (nivolumab) FPKM; bir hasta = bir Pre ornek; OS+PFS months"
   )
 )
 datasets_ici$riaz_2017 <- riaz_out$dataset
@@ -534,6 +571,13 @@ gide_meta <- data.frame(
 )
 gide_meta <- gide_meta[!is.na(gide_meta$response_label), , drop = FALSE]
 gide_mat <- gide_mat[, gide_meta$sample_id, drop = FALSE]
+gide_err_keep <- unname(alias_to_err[gide_meta$sample_id])
+gide_meta <- attach_survival_gide_liulab(
+  gide_meta,
+  file.path(cache_dir, "gide_2019_liulab_clinic.csv"),
+  err_accessions = gide_err_keep
+)
+assert_survival_join(gide_meta, colnames(gide_mat), "gide_2019", min_os_complete = 40L)
 
 gide_out <- finalize_dataset(
   gide_mat,
@@ -545,10 +589,11 @@ gide_out <- finalize_dataset(
     treatment = "anti-PD1",
     endpoint_type = "RECIST",
     cancer_type = "melanoma",
-    source = "GitHub miabioinformatics/Gide_Quek_CancerCell2019 (cancercell_normalized_counts_genenames.txt); klinik: xmuyulab mel_gide19_cli_data.csv + ENA PRJEB23709",
+    survival_time_unit = "months",
+    source = "GitHub miabioinformatics/Gide_Quek_CancerCell2019; klinik: xmuyulab + ENA PRJEB23709; OS/PFS: Liulab/PD1highCD8Tscore Gide$clinic (Cancer Cell 2019 clinical fields; ERR-keyed PRE mono)",
     license = "ENA PRJEB23709 / orijinal yayina tabi; paket egitim/arastirma amaclidir",
     citation = "Gide et al., Cancer Cell 2019",
-    description = "Pre-treatment melanoma anti-PD1 monoterapi (PD1_*_PRE; ipiPD1 kombinasyon haric); n=41"
+    description = "Pre-treatment melanoma anti-PD1 monoterapi (PD1_*_PRE; ipiPD1 kombinasyon haric); n=41; OS+PFS months"
   )
 )
 datasets_ici$gide_2019 <- gide_out$dataset
@@ -568,16 +613,30 @@ utils::write.csv(
 )
 
 # Dogrula
+surv_rows <- list()
 for (nm in names(datasets_ici)) {
   ds <- datasets_ici[[nm]]
   stopifnot(identical(colnames(ds$expr), ds$sample_meta$sample_id))
   stopifnot(ds$info$scale %in% c("log2", "linear"))
+  stopifnot(identical(ds$info$survival_time_unit, "months"))
+  assert_survival_join(ds$sample_meta, colnames(ds$expr), nm, require_os = TRUE)
+  surv_rows[[nm]] <- survival_coverage_summary(ds$sample_meta, nm)
   message(sprintf(
-    "%s: n=%d n_pos=%d n_neg=%d n_sd=%d genes=%d",
+    "%s: n=%d n_pos=%d n_neg=%d n_sd=%d genes=%d | OS %d/%d events=%d | PFS %d/%d events=%d",
     nm, ds$info$n, ds$info$n_pos, ds$info$n_neg, ds$info$n_excluded_sd,
-    nrow(ds$expr)
+    nrow(ds$expr),
+    surv_rows[[nm]]$n_os, surv_rows[[nm]]$n, surv_rows[[nm]]$n_os_events,
+    surv_rows[[nm]]$n_pfs, surv_rows[[nm]]$n, surv_rows[[nm]]$n_pfs_events
   ))
 }
+surv_tbl <- do.call(rbind, surv_rows)
+rownames(surv_tbl) <- NULL
+print(surv_tbl)
+utils::write.csv(
+  surv_tbl,
+  file = file.path("data-raw", "ici_survival_summary.csv"),
+  row.names = FALSE
+)
 
 save(datasets_ici, file = file.path("data", "datasets_ici.rda"), compress = "xz")
 

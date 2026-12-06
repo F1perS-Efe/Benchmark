@@ -340,6 +340,7 @@ test_beyond_infiltration <- function(datasets,
       n_cohorts = 0L,
       n_independent = 0L,
       combined_lrt_p = NA_real_,
+      combined_lrt_p_note = "unadjusted_stouffer_from_raw_lrt_p",
       fisher_omnibus_p = NA_real_,
       stouffer_z = NA_real_,
       stouffer_sign_source = "beta_adjusted",
@@ -411,7 +412,9 @@ test_beyond_infiltration <- function(datasets,
     n_m <- as.numeric(pc$n[valid_meta])
     signs <- ifelse(b_m >= 0, 1, -1)
     dir_conflict <- any(signs > 0) && any(signs < 0)
-    # Magnitude from chi-square(1) LRT quantile, sign from adjusted beta
+    # Magnitude from chi-square(1) LRT quantile, sign from adjusted beta.
+    # Uses raw lrt_p (unadjusted synthesis); Tier-1 independent-value decisions
+    # still require lrt_p_adj_bh < 0.05 via adds_independent_value / n_independent.
     z_mag <- sqrt(pmax(0, stats::qchisq(p_m, df = 1L, lower.tail = FALSE)))
     z_signed <- signs * z_mag
     w_m <- sqrt(pmax(n_m, 1))
@@ -429,6 +432,7 @@ test_beyond_infiltration <- function(datasets,
     n_cohorts = as.integer(nrow(pc)),
     n_independent = as.integer(sum(pc$adds_independent_value %in% TRUE, na.rm = TRUE)),
     combined_lrt_p = as.numeric(dir_p),
+    combined_lrt_p_note = "unadjusted_stouffer_from_raw_lrt_p",
     fisher_omnibus_p = as.numeric(fisher_p),
     stouffer_z = as.numeric(stouffer_z),
     stouffer_sign_source = "beta_adjusted",
@@ -582,6 +586,76 @@ format_beyond_inf_narrative <- function(bi) {
   vapply(seq_len(nrow(sk)), function(i) {
     paste0(as.character(sk$cohort[i]), ": ", as.character(sk$reason[i]))
   }, character(1))
+}
+
+#' Plot paired CV delta-AUC beyond infiltration (forest-style)
+#'
+#' @param bi Result from [test_beyond_infiltration()] or a normalized
+#'   beyond-infiltration list with `per_cohort`.
+#' @param signature Optional signature filter when `per_cohort` has multiple.
+#'
+#' @return A `ggplot` object.
+#' @export
+plot_beyond_infiltration <- function(bi, signature = NULL) {
+  pc <- if (is.list(bi) && is.data.frame(bi$per_cohort)) {
+    bi$per_cohort
+  } else if (is.data.frame(bi)) {
+    bi
+  } else {
+    stop("`bi` must be a test_beyond_infiltration() result or per_cohort data.frame.", call. = FALSE)
+  }
+  if (!is.null(signature) && "signature" %in% names(pc)) {
+    pc <- pc[as.character(pc$signature) == as.character(signature)[1], , drop = FALSE]
+  }
+  pc <- pc[is.finite(pc$delta_auc_combined), , drop = FALSE]
+  if (nrow(pc) == 0L) {
+    stop("No finite cross-validated delta-AUC values available to plot.", call. = FALSE)
+  }
+  status_lab <- if ("analysis_status" %in% names(pc)) {
+    as.character(pc$analysis_status)
+  } else {
+    rep("ok", nrow(pc))
+  }
+  status_lab[is.na(status_lab) | !nzchar(status_lab)] <- "unknown"
+  df <- pc
+  n_txt <- if ("n" %in% names(df) && "epv" %in% names(df)) {
+    sprintf("%s (n=%d, EPV=%.1f)", df$cohort, as.integer(df$n), as.numeric(df$epv))
+  } else {
+    as.character(df$cohort)
+  }
+  df$cohort_label <- factor(n_txt, levels = rev(unique(n_txt)))
+  df$status_label <- status_lab
+  df$err_low <- if ("delta_min" %in% names(df)) {
+    ifelse(is.finite(df$delta_auc_ci_low), df$delta_auc_ci_low, df$delta_min)
+  } else {
+    df$delta_auc_ci_low
+  }
+  df$err_high <- if ("delta_max" %in% names(df)) {
+    ifelse(is.finite(df$delta_auc_ci_high), df$delta_auc_ci_high, df$delta_max)
+  } else {
+    df$delta_auc_ci_high
+  }
+
+  ggplot2::ggplot(
+    df,
+    ggplot2::aes(x = .data$delta_auc_combined, y = .data$cohort_label, color = .data$status_label)
+  ) +
+    ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
+    ggplot2::geom_errorbar(
+      ggplot2::aes(xmin = .data$err_low, xmax = .data$err_high),
+      orientation = "y",
+      width = 0.2,
+      na.rm = TRUE
+    ) +
+    ggplot2::geom_point(size = 2.8) +
+    ggplot2::labs(
+      title = "Paired Cross-Validated Delta-AUC Beyond Infiltration",
+      subtitle = "Delta-AUC = AUC(signature + infiltration) - AUC(infiltration alone); error bars: Repeat SD / Range (min-max)",
+      x = "Paired CV Delta-AUC (Repeat SD / Range (min-max))",
+      y = "Cohort (sample size & EPV)",
+      color = "Model diagnostic status"
+    ) +
+    theme_sigbenchr(base_size = 12)
 }
 
 #' @noRd

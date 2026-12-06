@@ -1,10 +1,9 @@
-version: "1.2.0"
+version: "1.2.1"
 
 primary_method: "zscore"
 
 auc:
-  strong_auc: 0.70
-  moderate_auc: 0.60
+  # Point-estimate thresholds live under evidence_tiers.*.min_auc (single source).
   chance_level: 0.50
   ci_chance_rule:
     id: "R_AUC_CI_CHANCE"
@@ -136,7 +135,7 @@ evidence_tiers:
     verdict_label: "Moderate"
     min_cohorts: 1
     min_auc: 0.60
-    min_ci_low: 0.45
+    min_ci_low: 0.50
     template: "{signature} shows an exploratory trend (AUC {auc_re}) but requires larger or stratified validation."
     why_template: "Signal is present (AUC {auc_re}) but cohort count, CI width, or heterogeneity keep it exploratory."
   none:
@@ -175,5 +174,5 @@ glossary:
   LOO_delta_AUC: "Leave-one-out delta-AUC: full signature AUC minus AUC after dropping one gene; positive values mark driver genes."
   null_p_adj_bh: "Benjamini-Hochberg FDR for the random-gene null permutation p-value within scoring method."
   gene_background: "Transcriptome completeness contract: narrow/demo if n_genes < 10000 (or is_subset); full protein-coding transcriptome if n_genes >= 15000; intermediate otherwise. Null background_type uses the same thresholds."
-  Stouffer_Z: "Sample-size weighted directional Stouffer combination of cohort LRT effects; cohort sign comes from beta_adjusted (not CV delta_auc)."
+  Stouffer_Z: "Sample-size weighted directional Stouffer combination of cohort LRT effects using raw (unadjusted) lrt_p; cohort sign comes from beta_adjusted (not CV delta_auc). combined_lrt_p is an unadjusted synthesis—use n_independent / lrt_p_adj_bh for Tier-1 claims."
   weights_as_published: "Continuous signature weights match the published linear predictor only for method=mean on log2 expression; zscore/rank/ss_rank reuse magnitudes after transforms."

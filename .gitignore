@@ -26,6 +26,7 @@ data-raw/*.rds
 data-raw/*.rda
 !data-raw/*.R
 !data-raw/ici_cohort_summary.csv
+!data-raw/ici_survival_summary.csv
 !data-raw/README.md
 
 # OS / IDE

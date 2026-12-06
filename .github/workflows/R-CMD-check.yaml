@@ -1,5 +1,13 @@
 # Workflow derived from r-lib actions examples
 # https://github.com/r-lib/actions/tree/v2/examples
+#
+# Notes (SigBenchR CI contract):
+# - Single ubuntu + R release job keeps CRAN-style --as-cran / error-on=warning
+#   fast and deterministic for contributors.
+# - renv autoloader is disabled so GHA uses DESCRIPTION Suggests/Imports via
+#   setup-r-dependencies (renv.lock is developer-local; not authoritative for CI).
+# - Full-transcriptome Zenodo fetches are not run in CI (offline / size); cache
+#   integrity is covered by mocked file:// tests in test-cohort-cache.R.
 
 on:
   push:

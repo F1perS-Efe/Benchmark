@@ -87,6 +87,19 @@ build_report_model <- function(results,
     character(0)
   }
 
+  # Weighted continuous signatures recover the published linear predictor only
+  # with method = "mean" on log2 expression; prefer mean when present unless the
+  # caller explicitly locked heatmap_method.
+  has_weighted <- isTRUE(
+    ("weights_as_published" %in% names(results) &&
+       any(results$weights_as_published %in% TRUE, na.rm = TRUE)) ||
+      ("weighted" %in% names(results) &&
+         any(results$weighted %in% TRUE, na.rm = TRUE))
+  )
+  if (isTRUE(has_weighted) && "mean" %in% methods_present) {
+    primary <- "mean"
+  }
+
   active_method <- if (!is.null(params_list$heatmap_method) &&
                        nzchar(as.character(params_list$heatmap_method)[1]) &&
                        as.character(params_list$heatmap_method)[1] %in% methods_present) {
@@ -238,6 +251,7 @@ build_report_model <- function(results,
     i2_logit = numeric(),
     priority_tier = character(),
     rule_id = character(),
+    rule_chain = character(),
     interpretation = character(),
     verdict_label = character(),
     why_text = character(),
@@ -302,9 +316,19 @@ build_report_model <- function(results,
     }
 
     exploratory_meta <- is.finite(k) && k > 0L && k <= k_force_expl
-    # k < 3 can never be confirmatory Strong
+    # k < 3: never Strong; cap Moderate -> Weak when CI is missing/crosses chance
     if (isTRUE(exploratory_meta) && identical(rule$id, tiers$strong$id)) {
       rule <- tiers$moderate
+    }
+    if (isTRUE(exploratory_meta) && identical(rule$id, tiers$moderate$id)) {
+      chance_lvl <- if (!is.null(rules$auc$chance_level)) {
+        as.numeric(rules$auc$chance_level)[1]
+      } else {
+        0.50
+      }
+      if (!is.finite(ci_lo) || ci_lo <= chance_lvl) {
+        rule <- tiers$none
+      }
     }
 
     interp <- .render_rule_template(rule$template, list(
@@ -356,6 +380,15 @@ build_report_model <- function(results,
       why <- paste0(why, " ", vk)
     }
 
+    chain <- as.character(rule$id)
+    if (identical(rule$id, tiers$moderate$id) &&
+        is.finite(ci_lo) && ci_lo <= rules$auc$chance_level) {
+      chain <- c(chain, rules$auc$ci_chance_rule$id)
+    }
+    if (isTRUE(exploratory_meta) && !identical(rule$id, tiers$unevaluable$id)) {
+      chain <- c(chain, rules$small_k_meta$small_k_rule$id)
+    }
+
     data.frame(
       signature = sig,
       method = meth,
@@ -366,6 +399,7 @@ build_report_model <- function(results,
       i2_logit = as.numeric(i2_val),
       priority_tier = priority_lbl,
       rule_id = as.character(rule$id),
+      rule_chain = paste(unique(chain[nzchar(chain)]), collapse = " > "),
       interpretation = interp,
       verdict_label = verdict_lbl,
       why_text = why,
@@ -632,7 +666,33 @@ build_report_model <- function(results,
           cards$why_text[i],
           "Downgraded because null and/or NegCtrl checks did not support a Strong claim."
         )
+        cards$rule_chain[i] <- paste(
+          unique(c(
+            strsplit(as.character(cards$rule_chain[i]), " > ", fixed = TRUE)[[1]],
+            "E2_MODERATE",
+            "NEGCTRL_OR_NULL_DOWNGRADE"
+          )),
+          collapse = " > "
+        )
       }
+    }
+    if (isTRUE(cards$coverage_warn[i])) {
+      cards$rule_chain[i] <- paste(
+        unique(c(
+          strsplit(as.character(cards$rule_chain[i]), " > ", fixed = TRUE)[[1]],
+          rules$coverage$low_rule$id
+        )),
+        collapse = " > "
+      )
+    }
+    if (isTRUE(cards$circularity_warn[i])) {
+      cards$rule_chain[i] <- paste(
+        unique(c(
+          strsplit(as.character(cards$rule_chain[i]), " > ", fixed = TRUE)[[1]],
+          rules$reference_overlap$overlap_rule$id
+        )),
+        collapse = " > "
+      )
     }
   }
   cards

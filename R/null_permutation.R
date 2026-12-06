@@ -255,17 +255,17 @@ null_permutation_test <- function(mat,
   obs_auc <- auc_mw(obs_oriented, resp_use)
 
   # Faz 4.6: 2D (5 Ortalama Ifade Quantile x 3 Gen SD/Dispersiyon Tertile) eslestirme
+  # Breaks use the null pool only (exclude signature genes) so observed genes
+  # do not shift quantile boundaries.
   pool_means <- row_mean[pool_idx]
   pool_sds <- row_sd[pool_idx]
-  all_means <- row_mean
-  all_sds <- row_sd
   brks_mean <- unique(stats::quantile(
-    all_means[is.finite(all_means)],
+    pool_means[is.finite(pool_means)],
     probs = seq(0, 1, length.out = 6),
     na.rm = TRUE, names = FALSE
   ))
   brks_sd <- unique(stats::quantile(
-    all_sds[is.finite(all_sds) & all_sds > 0],
+    pool_sds[is.finite(pool_sds) & pool_sds > 0],
     probs = seq(0, 1, length.out = 4),
     na.rm = TRUE, names = FALSE
   ))
@@ -452,8 +452,17 @@ null_permutation_test <- function(mat,
         )
       }
       cand <- pool_genes[cand_idx]
-      if (length(cand) == 0L) {
-        cand <- setdiff(avail, picked)
+      # Adjacent mean-quantile neighbors only (never unrestricted full-pool)
+      if (length(cand) == 0L && !is.na(bn1) && !is.null(pool_bins_mean)) {
+        neigh <- unique(c(bn1 - 1L, bn1 + 1L))
+        neigh <- neigh[neigh >= 1L & neigh <= max(pool_bins_mean, na.rm = TRUE)]
+        cand_idx <- which(
+          !is.na(pool_bins_mean) &
+            pool_bins_mean %in% neigh &
+            pool_genes %in% avail &
+            !(pool_genes %in% picked)
+        )
+        cand <- pool_genes[cand_idx]
       }
       if (length(cand) == 0L) {
         return(NULL)
@@ -461,7 +470,22 @@ null_permutation_test <- function(mat,
       picked <- c(picked, sample(cand, size = 1L))
     }
     if (length(picked) < n_need) {
-      extra <- setdiff(avail, picked)
+      # Fill only from the union of requested 1D mean bins (not the full pool)
+      bin_allow <- if (!is.null(bins_mean) && length(bins_mean) > 0L) {
+        unique(as.integer(bins_mean[!is.na(bins_mean)]))
+      } else {
+        integer(0)
+      }
+      extra_idx <- if (length(bin_allow) > 0L && !is.null(pool_bins_mean)) {
+        which(
+          !is.na(pool_bins_mean) &
+            pool_bins_mean %in% bin_allow &
+            pool_genes %in% setdiff(avail, picked)
+        )
+      } else {
+        integer(0)
+      }
+      extra <- pool_genes[extra_idx]
       need <- n_need - length(picked)
       if (length(extra) < need) {
         return(NULL)
@@ -634,23 +658,30 @@ null_permutation_test <- function(mat,
     scores
   }
 
+  match_failed <- 0L
   null_aucs <- withr::with_seed(seed, {
-    vapply(seq_len(n_perm), function(b) {
+    out <- numeric(n_perm)
+    for (b in seq_len(n_perm)) {
       picked <- .pick_null_genes()
       if (is.null(picked)) {
-        return(NA_real_)
+        match_failed <<- match_failed + 1L
+        out[b] <- NA_real_
+        next
       }
       scores <- .scores_from_pick(picked)
       if (is.null(scores)) {
-        return(NA_real_)
+        out[b] <- NA_real_
+        next
       }
       keep <- is.finite(scores) & !is.na(response)
       if (sum(keep) < 2L) {
-        return(NA_real_)
+        out[b] <- NA_real_
+        next
       }
       s_or <- orient_score(scores[keep], direction = direction)
-      auc_mw(s_or, response[keep])
-    }, numeric(1))
+      out[b] <- auc_mw(s_or, response[keep])
+    }
+    out
   })
 
   null_aucs <- null_aucs[is.finite(null_aucs)]
@@ -673,6 +704,7 @@ null_permutation_test <- function(mat,
     universe_size = as.integer(universe_size),
     partial_background = partial_background,
     background_type = background_type,
+    match_failed = as.integer(match_failed),
     seed = seed
   )
 }

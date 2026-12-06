@@ -1,0 +1,36 @@
+# Template only — not loaded by default. Copy entries into a custom registry
+# (or extend cohort_registry.yml in a fork) after publishing Zenodo artifacts.
+cohorts:
+  example_nsclc_pd1:
+    source_type: "local_rds"
+    species: "human"
+    cancer_type: "NSCLC"
+    treatment: "anti-PD1"
+    endpoint_type: "RECIST"
+    normalization: "TPM"
+    scale: "log2"
+    n_samples: 0
+    n_genes: 0
+    file_path: "path/to/example_nsclc_pd1.rds"
+    meta_path: ""
+    md5: "REPLACE_WITH_FILE_MD5"
+    tier: "local"
+    gene_universe: "HGNC_protein_coding"
+    annotation_version: "NCBI_Homo_sapiens.gene_info_protein-coding"
+    is_subset: false
+    url: ""
+    doi: ""
+    sha256: ""
+    citation: "Replace with primary publication citation"
+    license_note: "Public research use; cite original publication"
+    full_transcriptome:
+      tier: "full_transcriptome"
+      n_genes: 18000
+      gene_universe: "HGNC_protein_coding"
+      annotation_version: "NCBI_Homo_sapiens.gene_info_protein-coding"
+      url: "https://zenodo.org/records/REPLACE/files/example_nsclc_pd1_full_transcriptome.rds?download=1"
+      doi: "10.5281/zenodo.REPLACE"
+      md5: "REPLACE_WITH_FULL_MD5"
+      sha256: "REPLACE_WITH_FULL_SHA256"
+      citation: "Replace with primary publication citation"
+      license_note: "Public research use; cite original publication"

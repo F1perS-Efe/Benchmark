@@ -123,9 +123,9 @@ test_that("reproducibility_hash differs between subset and full_transcriptome ti
   expect_false(isTRUE(man_full$cohorts_fingerprint$cohort_X$is_subset))
 })
 
-test_that("interpretation_rules version is 1.2.0 with gene_background block", {
+test_that("interpretation_rules version is 1.2.1 with gene_background block", {
   rules <- load_interpretation_rules()
-  expect_identical(as.character(rules$version), "1.2.0")
+  expect_identical(as.character(rules$version), "1.2.1")
   expect_true(is.list(rules$gene_background))
   expect_identical(rules$gene_background$narrow_rule$id, "R_GENE_BG_NARROW")
   expect_identical(rules$gene_background$full_rule$id, "R_GENE_BG_FULL")

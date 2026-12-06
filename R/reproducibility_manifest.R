@@ -91,7 +91,12 @@ build_reproducibility_manifest <- function(results,
   cohorts_fp <- .fingerprint_cohorts(results, datasets = datasets)
   sigs_fp <- .fingerprint_signatures(results, signatures = signatures)
 
-  hash_params <- run_params[setdiff(names(run_params), c("heatmap_method", "forest_signature"))]
+  # View-only selectors excluded from hash; beyond_inf_axis is locked at run
+  # and included so export beyond-infiltration stays reproducible.
+  hash_params <- run_params[setdiff(
+    names(run_params),
+    c("heatmap_method", "forest_signature", "beyond_inf_sig")
+  )]
   core_payload <- list(
     sigbench_version = .pkg_ver("SigBenchR"),
     run_params = hash_params,

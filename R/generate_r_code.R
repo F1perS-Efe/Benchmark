@@ -14,9 +14,11 @@
 #' @param n_boot PR bootstrap replicates.
 #' @param n_perm Null permutation replicates.
 #' @param seed RNG seed.
-#' @param dataset_names Dataset names. When all names belong to `datasets_ici`
-#'   (`van_allen_2015`, `hugo_2016`, `riaz_2017`, `gide_2019`), generated code
-#'   uses `data(datasets_ici)` and `datasets_ici[...]`; when all belong to
+#' @param dataset_names Dataset names. When all names belong to bundled
+#'   `datasets_ici` (`van_allen_2015`, `hugo_2016`, `riaz_2017`, `gide_2019`),
+#'   generated code uses `data(datasets_ici)` unless `prefer_full = TRUE` or a
+#'   remote registry cohort (`imvigor210_2018`, `braun_2020`, `liu_2019`) is
+#'   included (then `load_cohort()` is emitted). When all belong to
 #'   `datasets_demo`, it uses `data(datasets_demo)`.
 #' @param compute_pr Whether to compute PR-AUC.
 #' @param compute_null Whether to run null permutation testing.
@@ -28,12 +30,18 @@
 #'   signed custom signatures; mutually exclusive with `genes`).
 #' @param weights Optional named numeric vector of continuous gene weights for
 #'   a weighted linear custom signature.
-#' @param prefer_full If `TRUE` and all `dataset_names` are ICI cohorts, emit
-#'   `load_cohort(..., prefer_full = TRUE, allow_subset_fallback = FALSE)` plus
-#'   a `fetch_all_cohorts()` comment. Default `FALSE` keeps the historical
-#'   `data(datasets_ici)` path for backward-compatible tests.
+#' @param prefer_full If `TRUE` and all `dataset_names` are registry ICI cohorts,
+#'   emit `load_cohort(..., prefer_full = TRUE, allow_subset_fallback = FALSE)`
+#'   plus a `fetch_all_cohorts()` comment. Remote-only cohorts always use this
+#'   path. Default `FALSE` keeps the historical `data(datasets_ici)` path for
+#'   builtin-only selections.
 #' @param cohort_n_genes Optional named integer vector of gene counts per cohort
 #'   (written as comments when supplied).
+#' @param heatmap_method Optional locked active method for summarize/plot/report
+#'   (defaults to [prefer_primary_method()] with primary `"zscore"`).
+#' @param compute_sd_sensitivity If `TRUE` (default), emit
+#'   [check_sd_sensitivity()] in the script; set `FALSE` to match a Shiny run
+#'   where SD sensitivity was disabled.
 #'
 #' @return A single character string of R code separated by `\n`.
 #' @export
@@ -54,7 +62,9 @@ generate_r_code <- function(signature_name = "Cytokine-5",
                             genes_down = NULL,
                             weights = NULL,
                             prefer_full = FALSE,
-                            cohort_n_genes = NULL) {
+                            cohort_n_genes = NULL,
+                            heatmap_method = NULL,
+                            compute_sd_sensitivity = TRUE) {
   methods <- as.character(methods)
   if (length(methods) < 1L) {
     stop("`methods` cannot be empty.", call. = FALSE)
@@ -157,17 +167,22 @@ generate_r_code <- function(signature_name = "Cytokine-5",
     }
   }
 
-  ici_names <- c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019")
+  builtin_ici_names <- c("van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019")
+  remote_ici_names <- c("imvigor210_2018", "braun_2020", "liu_2019")
+  ici_names <- c(builtin_ici_names, remote_ici_names)
   demo_ds_names <- c("demo_A", "demo_B")
   known_names <- c(ici_names, demo_ds_names)
   unknown_ds <- setdiff(dataset_names, known_names)
   all_ici <- length(dataset_names) > 0L && all(dataset_names %in% ici_names)
+  all_builtin_ici <- length(dataset_names) > 0L && all(dataset_names %in% builtin_ici_names)
+  has_remote_ici <- any(dataset_names %in% remote_ici_names)
   all_demo <- length(dataset_names) > 0L && all(dataset_names %in% demo_ds_names)
 
-  use_full_loader <- isTRUE(prefer_full) && all_ici
+  # Remote registry cohorts have no bundled subset → always emit load_cohort().
+  use_full_loader <- all_ici && (isTRUE(prefer_full) || isTRUE(has_remote_ici))
   if (length(unknown_ds) > 0L) {
     data_obj <- NULL
-  } else if (all_ici && !use_full_loader) {
+  } else if (all_builtin_ici && !use_full_loader) {
     data_obj <- "datasets_ici"
   } else if (all_demo) {
     data_obj <- "datasets_demo"
@@ -296,16 +311,43 @@ generate_r_code <- function(signature_name = "Cytokine-5",
     lines <- c(
       lines,
       paste0(
-        "# WARNING: unrecognized dataset_names = ",
-        fmt_chr_vec(dataset_names),
-        "; provide a named list `ds` matching validate_dataset()."
+        "# User / registry cohorts (not in the bundled demo objects): ",
+        fmt_chr_vec(dataset_names)
       ),
-      "ds <- list()  # TODO: user-supplied datasets"
+      paste0(
+        "ds <- setNames(lapply(",
+        fmt_chr_vec(dataset_names),
+        ", function(id) {",
+        " tryCatch(load_registered_cohort(id), error = function(e)",
+        " stop(\"Provide cohort '\", id, \"' via load_registered_cohort(),\",",
+        " \" read_user_dataset(), or a named validate_dataset() list.\", call. = FALSE))",
+        " }), ",
+        fmt_chr_vec(dataset_names),
+        ")"
+      )
     )
   } else {
     lines <- c(
       lines,
       paste0("ds <- ", data_obj, "[", fmt_chr_vec(dataset_names), "]")
+    )
+  }
+
+  active_hm <- if (!is.null(heatmap_method) &&
+                   length(heatmap_method) >= 1L &&
+                   nzchar(as.character(heatmap_method)[1]) &&
+                   as.character(heatmap_method)[1] %in% methods) {
+    as.character(heatmap_method)[1]
+  } else {
+    NULL
+  }
+  active_line <- if (!is.null(active_hm)) {
+    paste0("active_method <- ", fmt_chr(active_hm))
+  } else {
+    paste0(
+      "active_method <- prefer_primary_method(",
+      fmt_chr_vec(methods),
+      ", primary = \"zscore\")"
     )
   }
 
@@ -326,18 +368,30 @@ generate_r_code <- function(signature_name = "Cytokine-5",
     paste0("  seed = ", as.integer(seed), "L,"),
     paste0("  match_expression = ", fmt_logical(match_expression)),
     ")",
-    paste0("active_method <- prefer_primary_method(", fmt_chr_vec(methods), ", primary = \"zscore\")"),
+    active_line,
     "sm <- summarize_auc(res, method = active_method)",
     "print(res)",
-    "print(sm)",
-    "sd_sens <- check_sd_sensitivity(",
-    "  signatures = sigs,",
-    "  datasets = ds,",
-    paste0("  methods = ", fmt_chr_vec(methods), ","),
-    paste0("  direction = ", fmt_chr(direction), ","),
-    paste0("  coverage_threshold = ", as.numeric(coverage_threshold), ","),
-    paste0("  seed = ", as.integer(seed), "L"),
-    ")",
+    "print(sm)"
+  )
+
+  if (isTRUE(compute_sd_sensitivity)) {
+    lines <- c(
+      lines,
+      "sd_sens <- check_sd_sensitivity(",
+      "  signatures = sigs,",
+      "  datasets = ds,",
+      paste0("  methods = ", fmt_chr_vec(methods), ","),
+      paste0("  direction = ", fmt_chr(direction), ","),
+      paste0("  coverage_threshold = ", as.numeric(coverage_threshold), ","),
+      paste0("  seed = ", as.integer(seed), "L"),
+      ")"
+    )
+  } else {
+    lines <- c(lines, "sd_sens <- NULL")
+  }
+
+  lines <- c(
+    lines,
     "ref_axes <- correlate_reference_axes(ds, sigs, method = active_method)",
     "model <- build_report_model(",
     "  results = res,",

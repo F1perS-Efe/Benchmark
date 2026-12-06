@@ -135,7 +135,10 @@
 #' @param cutoff Grouping rule for Kaplan-Meier / log-rank. Currently only
 #'   `"median"` is supported.
 #' @param orient_direction `"higher_better"` keeps the scaled score;
-#'   `"lower_better"` negates it before Cox PH.
+#'   `"lower_better"` negates it before Cox PH only. Kaplan–Meier High/Low
+#'   strata and `median_surv_high` / `median_surv_low` always use the **raw**
+#'   (unflipped) score so labels mean high vs low expression, not oriented
+#'   prognosis.
 #'
 #' @return One-row `data.frame` with Cox and KM summary columns.
 #' @export
@@ -343,9 +346,10 @@ evaluate_survival <- function(dataset,
 #' @return `data.frame` with one row per cohort x signature, including separate
 #'   Benjamini-Hochberg FDR columns for the continuous Cox proportional hazards
 #'   family (`cox_p` -> `p_adj_bh`) and the median-dichotomized Kaplan-Meier
-#'   log-rank family (`logrank_p` -> `logrank_p_adj_bh`), while keeping the
-#'   Schoenfeld proportional hazards assumption check (`ph_p`, `ph_violated`)
-#'   intentionally unadjusted as a model diagnostic.
+#'   log-rank family (`logrank_p` -> `logrank_p_adj_bh`). Each BH family pools
+#'   all finite p-values across the full `cohort x signature x method` grid from
+#'   this call (not stratified by signature). Schoenfeld PH checks (`ph_p`,
+#'   `ph_violated`) remain intentionally unadjusted as a model diagnostic.
 #' @export
 run_survival_benchmark <- function(datasets,
                                    signatures,
@@ -422,9 +426,13 @@ run_survival_benchmark <- function(datasets,
       ds_eval <- ds
       ds_eval$info$dataset_name <- ds_name
 
-      sig_orient <- if (!is.null(sig$direction) &&
-                        as.character(sig$direction)[1] %in% c("negative", ">")) {
+      # Align with ROC orientation contract (normalize_roc_direction)
+      roc_dir <- normalize_roc_direction(sig$direction, default = "<")
+      sig_orient <- if (identical(roc_dir, ">")) {
         "lower_better"
+      } else if (!is.null(sig$direction) &&
+                 nzchar(as.character(sig$direction)[1])) {
+        "higher_better"
       } else {
         orient_direction
       }
