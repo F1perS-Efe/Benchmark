@@ -743,7 +743,7 @@ ui <- shiny::fluidPage(
         ),
         shiny::tags$p(
           class = "sb-hint",
-          "Bundled ICI cohorts are a demo gene subset (~2.8k genes). Full transcriptomes are optional via fetch_all_cohorts() after Zenodo publish; the app never downloads automatically."
+          "Bundled ICI cohorts are a demo gene subset (~2.8k genes). Full transcriptomes are optional via fetch_all_cohorts() (artifacts hosted on Zenodo); the app never downloads automatically."
         ),
         shiny::uiOutput("gene_bg_banner"),
         shiny::checkboxGroupInput(
@@ -1332,7 +1332,7 @@ server <- function(input, output, session) {
       class = "sb-alert-item sb-alert-info",
       shiny::tags$strong("Demo gene subset in use: "),
       "Bundled ~2.8k-gene matrices are active for one or more selected cohorts. ",
-      "After Zenodo artifacts are published, run in R: ",
+      "To use the full transcriptomes, run in R: ",
       shiny::tags$code("SigBenchR::fetch_all_cohorts()"),
       " then restart the app. No automatic download is performed here."
     )

@@ -205,7 +205,7 @@ generate_r_code <- function(signature_name = "Cytokine-5",
   if (use_full_loader) {
     lines <- c(
       lines,
-      "# Full-transcriptome cohorts (requires prior fetch_all_cohorts() after Zenodo publish)",
+      "# Full-transcriptome cohorts (requires prior fetch_all_cohorts(); artifacts are hosted on Zenodo)",
       "# fetch_all_cohorts()",
       paste0(
         "ds <- setNames(lapply(",

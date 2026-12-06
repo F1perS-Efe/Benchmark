@@ -336,7 +336,7 @@ load_cohort <- function(cohort_id,
       "Cohort '", cohort_id, "' is registry-only (source_type=",
       if (nzchar(src)) src else "remote",
       ") with no bundled demo subset. Run fetch_cohort(\"", cohort_id,
-      "\") after Zenodo artifacts are published, or set prefer_full = TRUE ",
+      "\") to download the full-transcriptome artifact, or set prefer_full = TRUE ",
       "once the full transcriptome is cached.",
       call. = FALSE
     )
@@ -346,7 +346,7 @@ load_cohort <- function(cohort_id,
     "' is not cached; loading bundled demo subset (~",
     .pick_int_safe(entry$n_genes),
     " genes). For full-transcriptome scoring run fetch_cohort(\"",
-    cohort_id, "\") after release artifacts are published."
+    cohort_id, "\") to download the full-transcriptome artifact."
   )
   load_registered_cohort(cohort_id, registry_path = registry_path, verify_md5 = TRUE)
 }
