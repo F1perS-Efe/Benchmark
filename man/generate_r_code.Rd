@@ -47,9 +47,11 @@ is \code{NULL}.}
 
 \item{seed}{RNG seed.}
 
-\item{dataset_names}{Dataset names. When all names belong to \code{datasets_ici}
-(\code{van_allen_2015}, \code{hugo_2016}, \code{riaz_2017}, \code{gide_2019}), generated code
-uses \code{data(datasets_ici)} and \code{datasets_ici[...]}; when all belong to
+\item{dataset_names}{Dataset names. When all names belong to bundled
+\code{datasets_ici} (\code{van_allen_2015}, \code{hugo_2016}, \code{riaz_2017}, \code{gide_2019}),
+generated code uses \code{data(datasets_ici)} unless \code{prefer_full = TRUE} or a
+remote registry cohort (\code{imvigor210_2018}, \code{braun_2020}, \code{liu_2019}) is
+included (then \code{load_cohort()} is emitted). When all belong to
 \code{datasets_demo}, it uses \code{data(datasets_demo)}.}
 
 \item{compute_pr}{Whether to compute PR-AUC.}
@@ -69,10 +71,11 @@ signed custom signatures; mutually exclusive with \code{genes}).}
 \item{weights}{Optional named numeric vector of continuous gene weights for
 a weighted linear custom signature.}
 
-\item{prefer_full}{If \code{TRUE} and all \code{dataset_names} are ICI cohorts, emit
-\code{load_cohort(..., prefer_full = TRUE, allow_subset_fallback = FALSE)} plus
-a \code{fetch_all_cohorts()} comment. Default \code{FALSE} keeps the historical
-\code{data(datasets_ici)} path for backward-compatible tests.}
+\item{prefer_full}{If \code{TRUE} and all \code{dataset_names} are registry ICI cohorts,
+emit \code{load_cohort(..., prefer_full = TRUE, allow_subset_fallback = FALSE)}
+plus a \code{fetch_all_cohorts()} comment. Remote-only cohorts always use this
+path. Default \code{FALSE} keeps the historical \code{data(datasets_ici)} path for
+builtin-only selections.}
 
 \item{cohort_n_genes}{Optional named integer vector of gene counts per cohort
 (written as comments when supplied).}

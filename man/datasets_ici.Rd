@@ -16,7 +16,10 @@ kumesidir} (\code{info$is_subset = TRUE}, \code{gene_universe = "builtin_demo_su
 ~2800 gen/kohort: demo imza genleri + \code{seed = 42} tarafsiz null havuzu).
 Tam transkriptom (~16k-19.5k protein-kodlayan gen) paket disinda yayinlanir;
 \code{fetch_cohort()} / \code{load_cohort(prefer_full = TRUE)} ile onbellege alinir.
-Liu 2019 (cBioPortal) S3 403 nedeniyle dahil edilmedi.
+Registry v2.0 ayrica uzak tam-transkriptom kohortlari listeler:
+\code{imvigor210_2018} (urothelial), \code{braun_2020} (rcc, nivolumab-only),
+\code{liu_2019} (melanoma; \code{van_allen_2015} ile string ID overlap = 0, ikisi de
+phs000452 ile iliskili).
 }
 \details{
 Klinik etiket notlari:
@@ -28,6 +31,11 @@ etiketi (\code{n_pos = 19}, \code{n_neg = 23}). RECIST CR/PR-PD ile birebir degi
 \item \code{gide_2019}: yalniz \verb{PD1_*_PRE} monoterapi (\code{n = 41}); normalizasyon
 "normalized counts"; \verb{ipiPD1_*} kombinasyon dahil degil.
 }
+
+Sagkalim (\code{sample_meta}, birim ay): tum paketlenmis kohortlarda
+\code{os_time}/\code{os_event} (1=olay, 0=sansur); \code{riaz_2017} ve \code{gide_2019} ayrica
+\code{pfs_time}/\code{pfs_event}. Eksik kaynak satirlari NA (uydurma yok).
+\code{info$survival_time_unit = "months"}.
 }
 \examples{
 data(datasets_ici)
