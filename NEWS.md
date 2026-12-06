@@ -3,8 +3,10 @@
 * **Zenodo v2.0 cohort registry:** `cohort_registry.yml` lists 7 cohorts
   (4 bundled melanoma subsets + remote `imvigor210_2018` urothelial,
   `braun_2020` rcc nivolumab-only, `liu_2019` melanoma) with full-transcriptome
-  checksums and OS/PFS coverage fields; Zenodo URL/DOI left blank for post-upload
-  fill-in. Shiny stratifies by `cancer_type`/`treatment`/`endpoint_type`; survival
+  checksums and OS/PFS coverage fields; registry `full_transcriptome` blocks
+  point to the published Zenodo v2 record (version DOI 10.5281/zenodo.24865363;
+  concept DOI 10.5281/zenodo.24782799). Shiny stratifies by
+  `cancer_type`/`treatment`/`endpoint_type`; survival
   UI/Methods text reflects bundled OS(/PFS). `generate_r_code()` emits
   `load_cohort()` for remote registry IDs. Liu↔Van Allen string-ID overlap note
   documented in registry/PROVENANCE.
