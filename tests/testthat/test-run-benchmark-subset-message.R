@@ -18,7 +18,8 @@ capture_run <- function(datasets, signatures) {
 subset_sigs <- function() get_builtin_signatures()[c("IFNG6", "Cytolytic_Activity")]
 
 test_that("(i) bundled subset cohort emits exactly one message mentioning demo gene subset", {
-  ds <- SigBenchR::datasets_ici["hugo_2016"]
+  data(datasets_ici, package = "SigBenchR")
+  ds <- datasets_ici["hugo_2016"]
   out <- capture_run(ds, subset_sigs())
   expect_length(out$messages, 1L)
   expect_true(grepl("demo gene subset", out$messages, fixed = TRUE))
@@ -28,21 +29,24 @@ test_that("(i) bundled subset cohort emits exactly one message mentioning demo g
 })
 
 test_that("(ii) cohort with info$is_subset FALSE emits no such message", {
-  ds <- SigBenchR::datasets_ici["hugo_2016"]
+  data(datasets_ici, package = "SigBenchR")
+  ds <- datasets_ici["hugo_2016"]
   ds[[1]]$info$is_subset <- FALSE
   out <- capture_run(ds, subset_sigs())
   expect_false(any(grepl("demo gene subset", out$messages, fixed = TRUE)))
 })
 
 test_that("(iii) one message per run_benchmark() call, listing every subset cohort", {
-  ds <- SigBenchR::datasets_ici[c("hugo_2016", "riaz_2017", "gide_2019")]
+  data(datasets_ici, package = "SigBenchR")
+  ds <- datasets_ici[c("hugo_2016", "riaz_2017", "gide_2019")]
   out <- capture_run(ds, subset_sigs())
   expect_length(out$messages, 1L)
   expect_true(all(vapply(names(ds), function(id) grepl(id, out$messages, fixed = TRUE), logical(1))))
 })
 
 test_that("(iv) message is suppressible with suppressMessages()", {
-  ds <- SigBenchR::datasets_ici["hugo_2016"]
+  data(datasets_ici, package = "SigBenchR")
+  ds <- datasets_ici["hugo_2016"]
   expect_no_message(
     suppressWarnings(suppressMessages(
       run_benchmark(subset_sigs(), ds, methods = "mean", compute_pr = FALSE, seed = 42L)
