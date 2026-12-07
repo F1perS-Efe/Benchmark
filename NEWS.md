@@ -20,6 +20,7 @@
 * Beyond-infiltration narrative now reports how many cohorts were exploratory (low EPV/collinear) or not testable (VIF >= 10), and states that non-significance there is not evidence of absence.
 * `run_benchmark()` now emits a single message when bundled demo-subset cohorts are used.
 * New signature category `curated_axis` for the curator-assembled panels `B7_Immune_Exclusion`, `Checkpoint_Axis` and `Myeloid_Suppression`, which are not validated published ICI signatures; `get_builtin_signatures()` still returns them by default.
+* Interpretation rules version 1.3.0 (added `R_POOLED_HETEROGENEOUS`; reworded `E3_NONE` and `R_SOURCE_GENE_GAP`).
 
 # SigBenchR 0.5.1
 
