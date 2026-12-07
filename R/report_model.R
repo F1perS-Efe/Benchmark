@@ -582,7 +582,7 @@ build_report_model <- function(results,
 
     # NegCtrl comparison (skip for NegCtrl rows themselves)
     if (isTRUE(is_neg)) {
-      cards$negctrl_status[i] <- ng$missing_label
+      cards$negctrl_status[i] <- "n/a (negative control)"
       cards$negctrl_detail[i] <- "Row is itself a negative-control signature."
     } else if (!is.finite(neg_ref_auc)) {
       cards$negctrl_status[i] <- ng$missing_label

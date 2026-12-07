@@ -15,6 +15,7 @@
 * Evidence tier `E2_MODERATE` now requires the pooled AUC 95% CI lower bound to exceed chance for every number of cohorts (previously a fallback branch ignored it for k > 2); such cards are now `E3_NONE`. Pooled AUC values are unchanged.
 * The pooled-heterogeneity guard now normalises treatment labels like `summarize_auc()` (e.g. `anti-PD-L1` = `anti-PDL1`), so equivalent spellings no longer count as heterogeneous.
 * `weights_as_published` is now TRUE only when all genes of the weighted signature are present (e.g. FALSE for `T_Cell_Inflamed_GEP` on cohorts lacking `CCL5`); scores are unchanged.
+* Negative-control cards no longer display "No NegCtrl in run"; they show "n/a (negative control)".
 
 # SigBenchR 0.5.1
 
