@@ -266,7 +266,7 @@ if (is.data.frame(cards) && nrow(cards) > 0L) {
     align = c("l", "l", "l", "l", "r", "r", "r", "l", "l", "l", "l", "l", "l"),
     note_wrap = TRUE
   )
-  cat("<div class='sb-takeaway'><strong>How to read this:</strong> Verdict is the plain-language call (Strong / Moderate / Weak / Unevaluable). Null and NegCtrl columns summarize negative-control checks; Beyond infiltration and SD sensitivity flag biological specificity and spectrum bias. Progressive disclosure details remain in Tier 2-3.</div>\n")
+  cat("<div class='sb-takeaway'><strong>How to read this:</strong> Verdict is the plain-language call (Strong / Moderate / Weak (insufficient evidence; not evidence of no effect) / Unevaluable). Null and NegCtrl columns summarize negative-control checks; Beyond infiltration and SD sensitivity flag biological specificity and spectrum bias. Progressive disclosure details remain in Tier 2-3.</div>\n")
 }
 ```
 
