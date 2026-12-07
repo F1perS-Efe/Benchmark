@@ -147,10 +147,10 @@ evidence_tiers:
     why_template: "Signal is present (AUC {auc_re}) but cohort count, CI width, or heterogeneity keep it exploratory."
   none:
     id: "E3_NONE"
-    label: "Low Priority (No Clear Signal)"
+    label: "Insufficient evidence"
     verdict_label: "Weak"
-    template: "{signature} did not reliably discriminate response in these cohorts."
-    why_template: "Pooled discrimination stayed near chance or failed consistency checks."
+    template: "{signature}: the pooled estimate does not provide reliable evidence of discrimination in these cohorts (this is not evidence of no effect)."
+    why_template: "The pooled 95% CI includes chance, the number of cohorts is small, or consistency checks failed; evidence is insufficient to support a claim."
   unevaluable:
     id: "E0_UNEVALUABLE"
     label: "Unevaluable"

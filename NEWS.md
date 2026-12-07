@@ -16,6 +16,7 @@
 * The pooled-heterogeneity guard now normalises treatment labels like `summarize_auc()` (e.g. `anti-PD-L1` = `anti-PDL1`), so equivalent spellings no longer count as heterogeneous.
 * `weights_as_published` is now TRUE only when all genes of the weighted signature are present (e.g. FALSE for `T_Cell_Inflamed_GEP` on cohorts lacking `CCL5`); scores are unchanged.
 * Negative-control cards no longer display "No NegCtrl in run"; they show "n/a (negative control)".
+* Evidence tier `E3_NONE` wording now states that insufficient evidence is not evidence of no effect; tier logic is unchanged.
 
 # SigBenchR 0.5.1
 
