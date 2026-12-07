@@ -313,9 +313,6 @@ build_report_model <- function(results,
                auc_est >= tiers$moderate$min_auc &&
                (!is.finite(ci_lo) || ci_lo > tiers$moderate$min_ci_low)) {
       rule <- tiers$moderate
-    } else if (k >= tiers$moderate$min_cohorts &&
-               auc_est >= tiers$moderate$min_auc) {
-      rule <- tiers$moderate
     } else {
       rule <- tiers$none
     }
