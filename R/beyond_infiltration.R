@@ -542,7 +542,7 @@ format_beyond_inf_narrative <- function(bi) {
   )
   p2 <- if (isTRUE(conflict)) {
     paste(
-      "Directional Stouffer synthesis (cohort signs from", sign_src, ")",
+      "Directional Stouffer synthesis (cohort signs from", paste0(sign_src, ")"),
       "flags opposing effect signs across cohorts;",
       "interpret the combined p-value cautiously and inspect cohort-level plots."
     )
