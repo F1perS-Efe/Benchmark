@@ -115,7 +115,7 @@ source_gene_gap:
     id: "R_SOURCE_GENE_GAP"
     severity: "warning"
     title: "Critical chemokine genes missing from cohort matrix"
-    template: "Cohort-signature cell(s) are missing critical chemokine genes ({missing_genes}); Chemokine_12 / T_Cell_Inflamed_GEP coverage is incomplete (notably van_allen_2015 source TPM). Inspect missing_genes and coverage_status before meta-analysis."
+    template: "Cohort-signature cell(s) are missing critical chemokine genes ({missing_genes}); Chemokine_12 / T_Cell_Inflamed_GEP coverage is incomplete because some cohort source matrices lack signature genes (listed in the metric value). Inspect missing_genes and coverage_status before meta-analysis."
 
 sd_sensitivity:
   pass_label: "Stable across SD policies"
