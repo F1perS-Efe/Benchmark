@@ -114,6 +114,8 @@ score_signature <- function(expr,
     alias_rescued = alias_rescued,
     n_alias_rescued = as.integer(length(alias_rescued))
   )
+  # Published linear predictor is recovered only when every weighted gene was found.
+  weights_as_published <- weights_as_published && coverage$n_found == coverage$n_total
 
   if (isTRUE(parsed$signed) && !isTRUE(parsed$weighted) &&
       (n_up_found == 0L || n_down_found == 0L)) {
