@@ -47,6 +47,7 @@ Ayers/Cristescu 18-gene \code{T_Cell_Inflamed_GEP} where \code{CD276 = -0.023900
 \item \code{derived_from}: character vector of source cohorts (\code{character(0)} when independent)
 \item \code{citation}, \code{original_reference}: bibliographic reference
 \item \code{doi}: persistent DOI or publication identifier
+\item \code{pmid}: PubMed identifier when available (empty string otherwise)
 \item \code{scoring_compatibility}: compatible \code{score_signature()} methods
 \item \code{known_limitations}: documented biological and methodological caveats
 }

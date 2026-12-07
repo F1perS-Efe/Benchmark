@@ -30,6 +30,7 @@
 #' - `derived_from`: character vector of source cohorts (`character(0)` when independent)
 #' - `citation`, `original_reference`: bibliographic reference
 #' - `doi`: persistent DOI or publication identifier
+#' - `pmid`: PubMed identifier when available (empty string otherwise)
 #' - `scoring_compatibility`: compatible `score_signature()` methods
 #' - `known_limitations`: documented biological and methodological caveats
 #'
@@ -204,9 +205,18 @@ get_builtin_signatures <- function(include_controls = TRUE) {
       ),
       min_genes = 3L,
       biological_interpretation = "5-gene Th1/Tfh cytokine and chemokine ICI response signature",
-      original_reference = "Kus et al., EMBO Reports 2025 (TCGEx melanoma ICI cytokine panel).",
+      original_reference = "Kus ME, Sahin C, Kilic E, et al. TCGEx: a powerful visual interface for exploring and analyzing cancer gene expression data. EMBO Rep. 2025;26(7):1863-1890.",
       doi = "10.1038/s44319-025-00407-7",
-      known_limitations = "Derived across bundled melanoma ICI cohorts (van_allen_2015, hugo_2016, riaz_2017, gide_2019); flagged as non-independent (independent = FALSE) on those cohorts."
+      pmid = "40033050",
+      known_limitations = paste(
+        "Derived across bundled melanoma ICI cohorts (van_allen_2015, hugo_2016, riaz_2017, gide_2019); flagged as non-independent (independent = FALSE) on those cohorts.",
+        "Genes (IFNG, CXCL9, CXCL13, IL21, CCL5) were selected by binomial elastic net regression (alpha = 0.5)",
+        "over the 238 genes of the MSigDB KEGG cytokine-cytokine receptor interaction set to predict binary ICI response (CR/PR vs PD)",
+        "in a pooled pre-treatment pan-ICI cohort of 10 clinical studies (n = 938; 4 cancer types; anti-CTLA4, anti-PD1 or anti-PD-L1);",
+        "genes with positive coefficients at the most regularised lambda within 1 SE of the maximum cross-validated AUC were kept.",
+        "Genes were selected on a pooled pan-ICI training cohort; the studies used were not cross-checked against this package's cohorts,",
+        "so AUCs on cohorts that overlap with the training data are optimistic."
+      )
     )
   )
 
@@ -276,6 +286,7 @@ get_builtin_signatures <- function(include_controls = TRUE) {
                               biological_interpretation = "",
                               original_reference = "",
                               doi = "",
+                              pmid = "",
                               scoring_compatibility = c("mean", "zscore", "median", "rank", "ss_rank"),
                               known_limitations = "") {
   direction <- match.arg(direction)
@@ -307,6 +318,7 @@ get_builtin_signatures <- function(include_controls = TRUE) {
     citation = as.character(original_reference)[1],
     original_reference = as.character(original_reference)[1],
     doi = as.character(doi)[1],
+    pmid = as.character(pmid)[1],
     scoring_compatibility = as.character(scoring_compatibility),
     known_limitations = as.character(known_limitations)[1]
   )

@@ -21,6 +21,7 @@
 * `run_benchmark()` now emits a single message when bundled demo-subset cohorts are used.
 * New signature category `curated_axis` for the curator-assembled panels `B7_Immune_Exclusion`, `Checkpoint_Axis` and `Myeloid_Suppression`, which are not validated published ICI signatures; `get_builtin_signatures()` still returns them by default.
 * Interpretation rules version 1.3.0 (added `R_POOLED_HETEROGENEOUS`; reworded `E3_NONE` and `R_SOURCE_GENE_GAP`).
+* `Cytokine-5` metadata now carries the full TCGEx citation, PMID and selection method, plus an explicit training-overlap caveat.
 
 # SigBenchR 0.5.1
 
