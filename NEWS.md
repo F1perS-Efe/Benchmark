@@ -17,6 +17,7 @@
 * `weights_as_published` is now TRUE only when all genes of the weighted signature are present (e.g. FALSE for `T_Cell_Inflamed_GEP` on cohorts lacking `CCL5`); scores are unchanged.
 * Negative-control cards no longer display "No NegCtrl in run"; they show "n/a (negative control)".
 * Evidence tier `E3_NONE` wording now states that insufficient evidence is not evidence of no effect; tier logic is unchanged.
+* Beyond-infiltration narrative now reports how many cohorts were exploratory (low EPV/collinear) or not testable (VIF >= 10), and states that non-significance there is not evidence of absence.
 
 # SigBenchR 0.5.1
 

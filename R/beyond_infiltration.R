@@ -570,6 +570,40 @@ format_beyond_inf_narrative <- function(bi) {
   )
 
   paragraphs <- c(p1, p2)
+  if (is.data.frame(pc) && "analysis_status" %in% names(pc)) {
+    st <- as.character(pc$analysis_status)
+    st <- st[!is.na(st)]
+    n_eval <- length(st)
+    n_expl <- sum(st == "exploratory_low_epv_or_collinear")
+    n_coll <- sum(st == "failed_collinearity")
+    n_conv <- sum(st == "failed_separation_or_convergence")
+    if (n_eval > 0L && sum(st != "ok") > 0L) {
+      parts <- character(0)
+      if (n_expl > 0L) {
+        parts <- c(parts, paste0(
+          n_expl, if (n_expl == 1L) " was" else " were",
+          " exploratory (low EPV or collinear)"
+        ))
+      }
+      if (n_coll > 0L) {
+        parts <- c(parts, paste0(
+          n_coll, if (n_coll == 1L) " was" else " were",
+          " not testable because of collinearity (VIF >= 10)"
+        ))
+      }
+      if (n_conv > 0L) {
+        parts <- c(parts, paste0(
+          n_conv, if (n_conv == 1L) " was" else " were",
+          " not testable because of separation or non-convergence"
+        ))
+      }
+      paragraphs <- c(paragraphs, paste0(
+        "Of the ", n_eval, " evaluable cohort", if (n_eval == 1L) "" else "s", ", ",
+        paste(parts, collapse = " and "), ". ",
+        "A non-significant result in these cohorts is not evidence of absence."
+      ))
+    }
+  }
   list(
     paragraphs = paragraphs,
     technical_line = tech,
