@@ -9,7 +9,7 @@ get_builtin_signatures(include_controls = TRUE)
 \arguments{
 \item{include_controls}{If \code{TRUE} (default), include real negative
 controls (housekeeping / ribosomal / geNorm). If \code{FALSE}, return only
-literature ICI signatures.}
+the non-control signatures (\code{literature_ici} and \code{curated_axis}).}
 }
 \value{
 Named list of standardized signature definitions.
@@ -40,7 +40,10 @@ Ayers/Cristescu 18-gene \code{T_Cell_Inflamed_GEP} where \code{CD276 = -0.023900
 \item \code{min_genes}: integer minimum matched gene threshold (\code{2L} or \code{3L})
 \item \code{species}: \code{"Homo sapiens"}
 \item \code{direction}: \code{"positive"}, \code{"negative"}, or \code{"signed"}
-\item \code{category}: \code{"literature_ici"} or \code{"negative_control"}
+\item \code{category}: \code{"literature_ici"} (published ICI signatures), \code{"curated_axis"}
+(curator-assembled panels \code{B7_Immune_Exclusion}, \code{Checkpoint_Axis},
+\code{Myeloid_Suppression}; not validated published ICI signatures), or
+\code{"negative_control"}
 \item \code{derived_from}: character vector of source cohorts (\code{character(0)} when independent)
 \item \code{citation}, \code{original_reference}: bibliographic reference
 \item \code{doi}: persistent DOI or publication identifier

@@ -19,6 +19,7 @@
 * Evidence tier `E3_NONE` wording now states that insufficient evidence is not evidence of no effect; tier logic is unchanged.
 * Beyond-infiltration narrative now reports how many cohorts were exploratory (low EPV/collinear) or not testable (VIF >= 10), and states that non-significance there is not evidence of absence.
 * `run_benchmark()` now emits a single message when bundled demo-subset cohorts are used.
+* New signature category `curated_axis` for the curator-assembled panels `B7_Immune_Exclusion`, `Checkpoint_Axis` and `Myeloid_Suppression`, which are not validated published ICI signatures; `get_builtin_signatures()` still returns them by default.
 
 # SigBenchR 0.5.1
 

@@ -130,6 +130,8 @@ format_signature_choice_labels <- function(include_controls = TRUE) {
     }
     cue <- if (identical(catg, "negative_control")) {
       "negative control"
+    } else if (identical(catg, "curated_axis")) {
+      "curated axis"
     } else {
       "literature"
     }

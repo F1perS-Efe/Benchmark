@@ -43,7 +43,7 @@ test_that("P0-8: builtin signature panel passes scientific integrity checks", {
   for (nm in names(sigs)) {
     s <- sigs[[nm]]
     expect_true(s$direction %in% c("positive", "negative", "signed"), info = nm)
-    expect_true(s$category %in% c("literature_ici", "negative_control"), info = nm)
+    expect_true(s$category %in% c("literature_ici", "curated_axis", "negative_control"), info = nm)
     expect_true(is.character(s$citation) && nzchar(s$citation), info = nm)
     all_g <- if (!is.null(s$genes)) s$genes else c(s$genes_up, s$genes_down)
     req_min <- if (!is.null(s$min_genes)) as.integer(s$min_genes) else 3L

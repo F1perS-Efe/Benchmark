@@ -23,7 +23,10 @@
 #' - `min_genes`: integer minimum matched gene threshold (`2L` or `3L`)
 #' - `species`: `"Homo sapiens"`
 #' - `direction`: `"positive"`, `"negative"`, or `"signed"`
-#' - `category`: `"literature_ici"` or `"negative_control"`
+#' - `category`: `"literature_ici"` (published ICI signatures), `"curated_axis"`
+#'   (curator-assembled panels `B7_Immune_Exclusion`, `Checkpoint_Axis`,
+#'   `Myeloid_Suppression`; not validated published ICI signatures), or
+#'   `"negative_control"`
 #' - `derived_from`: character vector of source cohorts (`character(0)` when independent)
 #' - `citation`, `original_reference`: bibliographic reference
 #' - `doi`: persistent DOI or publication identifier
@@ -32,7 +35,7 @@
 #'
 #' @param include_controls If `TRUE` (default), include real negative
 #'   controls (housekeeping / ribosomal / geNorm). If `FALSE`, return only
-#'   literature ICI signatures.
+#'   the non-control signatures (`literature_ici` and `curated_axis`).
 #'
 #' @return Named list of standardized signature definitions.
 #' @export
@@ -149,7 +152,7 @@ get_builtin_signatures <- function(include_controls = TRUE) {
         "HAVCR2", "TIGIT", "IDO1", "VSIR"
       ),
       direction = "positive",
-      category = "literature_ici",
+      category = "curated_axis",
       derived_from = character(0),
       min_genes = 3L,
       biological_interpretation = "Adaptive immune resistance and T-cell activation/exhaustion coinhibitory receptor-ligand axis (excluding non-classical cold-tumor B7 ligands CD276/VTCN1)",
@@ -161,7 +164,7 @@ get_builtin_signatures <- function(include_controls = TRUE) {
       signature_name = "B7_Immune_Exclusion",
       genes = c("CD276", "VTCN1", "HHLA2"),
       direction = "negative",
-      category = "literature_ici",
+      category = "curated_axis",
       derived_from = character(0),
       min_genes = 2L,
       biological_interpretation = "Non-classical B7 family coinhibitory ligands (B7-H3/CD276, B7-H4/VTCN1, B7-H7/HHLA2) enriched in immune-excluded ('cold') tumor microenvironments",
@@ -176,7 +179,7 @@ get_builtin_signatures <- function(include_controls = TRUE) {
         "CSF1R", "TREM2", "S100A8", "S100A9"
       ),
       direction = "negative",
-      category = "literature_ici",
+      category = "curated_axis",
       derived_from = character(0),
       min_genes = 3L,
       biological_interpretation = "Immunosuppressive M2-like tumor-associated macrophage (TAM) and myeloid-derived suppressor cell (MDSC) axis (pan-macrophage marker CD68 and IFN-g-induced IDO1 excluded)",
@@ -265,7 +268,7 @@ get_builtin_signatures <- function(include_controls = TRUE) {
 .make_builtin_sig <- function(signature_name,
                               genes,
                               direction = c("positive", "negative", "signed"),
-                              category = c("literature_ici", "negative_control"),
+                              category = c("literature_ici", "curated_axis", "negative_control"),
                               derived_from = character(0),
                               min_genes = 3L,
                               weights = NULL,

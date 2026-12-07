@@ -1,7 +1,7 @@
 test_that("get_builtin_signatures has literature panel and real negative controls", {
   sigs <- get_builtin_signatures(include_controls = TRUE)
   cats <- vapply(sigs, function(s) as.character(s$category)[1], character(1))
-  lit <- sigs[cats == "literature_ici"]
+  lit <- sigs[cats %in% c("literature_ici", "curated_axis")]
   ctrl <- sigs[cats == "negative_control"]
 
   expect_gte(length(lit), 8L)
@@ -47,6 +47,6 @@ test_that("get_builtin_signatures has literature panel and real negative control
 
   lit_only <- get_builtin_signatures(include_controls = FALSE)
   cats2 <- vapply(lit_only, function(s) as.character(s$category)[1], character(1))
-  expect_true(all(cats2 == "literature_ici"))
+  expect_true(all(cats2 %in% c("literature_ici", "curated_axis")))
   expect_false("NegCtrl_Housekeeping" %in% names(lit_only))
 })
