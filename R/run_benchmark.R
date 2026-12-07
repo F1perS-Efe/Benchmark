@@ -97,6 +97,18 @@ run_benchmark <- function(signatures,
     )
   }
 
+  subset_ids <- names(datasets)[vapply(datasets, function(d) {
+    is.list(d) && is.list(d$info) && isTRUE(d$info$is_subset)
+  }, logical(1))]
+  if (length(subset_ids) > 0L) {
+    message(
+      "Bundled demo gene subset cohorts (", paste(subset_ids, collapse = ", "),
+      ") contain ~2.8k genes; many signatures have low gene coverage and small ",
+      "samples give wide confidence intervals. Use fetch_all_cohorts() / ",
+      "load_cohort(prefer_full = TRUE) for real analyses."
+    )
+  }
+
   rows <- list()
   row_i <- 0L
 

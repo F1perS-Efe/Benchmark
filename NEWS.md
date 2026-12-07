@@ -18,6 +18,7 @@
 * Negative-control cards no longer display "No NegCtrl in run"; they show "n/a (negative control)".
 * Evidence tier `E3_NONE` wording now states that insufficient evidence is not evidence of no effect; tier logic is unchanged.
 * Beyond-infiltration narrative now reports how many cohorts were exploratory (low EPV/collinear) or not testable (VIF >= 10), and states that non-significance there is not evidence of absence.
+* `run_benchmark()` now emits a single message when bundled demo-subset cohorts are used.
 
 # SigBenchR 0.5.1
 
