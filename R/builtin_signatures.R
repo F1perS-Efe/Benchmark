@@ -204,12 +204,13 @@ get_builtin_signatures <- function(include_controls = TRUE) {
         "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019"
       ),
       min_genes = 3L,
-      biological_interpretation = "5-gene Th1/Tfh cytokine and chemokine ICI response signature",
+      biological_interpretation = "5-gene Th1/Tfh cytokine and chemokine ICI response signature; genes selected by elastic net on a pooled pan-ICI training cohort",
       original_reference = "Kus ME, Sahin C, Kilic E, et al. TCGEx: a powerful visual interface for exploring and analyzing cancer gene expression data. EMBO Rep. 2025;26(7):1863-1890.",
       doi = "10.1038/s44319-025-00407-7",
       pmid = "40033050",
       known_limitations = paste(
-        "Derived across bundled melanoma ICI cohorts (van_allen_2015, hugo_2016, riaz_2017, gide_2019); flagged as non-independent (independent = FALSE) on those cohorts.",
+        "The 4 bundled cohorts (van_allen_2015, hugo_2016, riaz_2017, gide_2019) are flagged as non-independent (independent = FALSE)",
+        "as a conservative choice, because overlap with the original training studies is unverified.",
         "Genes (IFNG, CXCL9, CXCL13, IL21, CCL5) were selected by binomial elastic net regression (alpha = 0.5)",
         "over the 238 genes of the MSigDB KEGG cytokine-cytokine receptor interaction set to predict binary ICI response (CR/PR vs PD)",
         "in a pooled pre-treatment pan-ICI cohort of 10 clinical studies (n = 938; 4 cancer types; anti-CTLA4, anti-PD1 or anti-PD-L1);",
