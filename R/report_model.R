@@ -785,7 +785,9 @@ build_report_model <- function(results,
     if (!col %in% names(rows)) {
       next
     }
-    vals <- unique(as.character(rows[[col]]))
+    vals <- as.character(rows[[col]])
+    if (identical(col, "treatment")) vals <- .normalize_treatment_label(vals)
+    vals <- unique(vals)
     vals <- sort(vals[!is.na(vals) & nzchar(vals) & vals != "NA"], method = "radix")
     if (length(vals) >= 2L) {
       fields <- c(fields, col)

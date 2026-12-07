@@ -13,6 +13,7 @@
 * Fixed `isTRUE()` being applied to a multi-cohort `is_subset` column in `build_report_model()`, which prevented the subset flag from ever firing.
 * Verdict cards and the HTML report now flag pooled estimates that combine cohorts differing in treatment, endpoint type or cancer type (`R_POOLED_HETEROGENEOUS`) and cap Strong evidence at Moderate in that case; pooled AUC values themselves are unchanged.
 * Evidence tier `E2_MODERATE` now requires the pooled AUC 95% CI lower bound to exceed chance for every number of cohorts (previously a fallback branch ignored it for k > 2); such cards are now `E3_NONE`. Pooled AUC values are unchanged.
+* The pooled-heterogeneity guard now normalises treatment labels like `summarize_auc()` (e.g. `anti-PD-L1` = `anti-PDL1`), so equivalent spellings no longer count as heterogeneous.
 
 # SigBenchR 0.5.1
 
