@@ -128,6 +128,21 @@ Shiny arayüzü varsayılan olarak tüm yerleşik literatür imzalarını ve ger
 - **Alt-Örneklenmiş Paket Kohortları vs Tam Transkriptom:** Paket boyutunu <5 MB tutmak için `datasets_ici` kohortları ~2.800 gen içerir (`background_type = "subsampled_panel_cohort"`, $n < 10.000$). Bu nedenle rastgele dış imzalarda gen kapsaması ~%14–15 olabilir. Tam protein-kodlayan transkriptomlar ($n \ge 15.000$, `background_type = "full_transcriptome"`; 7 kohort: melanoma + urothelial + RCC) Zenodo **v2** sürümünde yayınlanmıştır ([version DOI: 10.5281/zenodo.24865363](https://doi.org/10.5281/zenodo.24865363); [concept DOI: 10.5281/zenodo.24782799](https://doi.org/10.5281/zenodo.24782799)); `fetch_all_cohorts()` ile tek komutla indirilip MD5/SHA256 doğrulanır, ardından `load_cohort(id, prefer_full = TRUE)` ile kullanılır. Doğrulanmış kaynak-gen boşlukları (7 önbellekteki tam transkriptom kohortu): CCL5, `van_allen_2015`, `braun_2020` ve `liu_2019` kohortlarında yoktur (`T_Cell_Inflamed_GEP` 17/18, `Cytokine-5` 4/5, `Ayers_Expanded18` 17/18); CCL3, CCL4, CCL5 ve CCL18 aynı üç kohortta yoktur (`Chemokine_12` 8/12, durum `low_power`); MRC1 aynı üç kohortta yoktur (`Myeloid_Suppression` 8/9); VSIR `hugo_2016`, `gide_2019`, `imvigor210_2018` ve `braun_2020` kohortlarında yoktur (`Checkpoint_Axis` 8/9). Eksik gen düşürülür, ağırlıklar yeniden ölçeklenmez. Yerel özel kohortlar için `read_user_dataset()` veya `load_cohort_bundle()` geçerlidir.
 - **`imvigor210_2018` normalizasyonu:** `imvigor210_2018` ham sayımlar (raw_counts) olarak saklanır; paket yalnızca log2(x+1) uygular, kütüphane büyüklüğü normalizasyonu yapmaz. Doğrulama koşusunda CPM normalizasyonu AUC'yi en fazla 0,016 değiştirdi ve kütüphane büyüklüğünün tek başına yanıtla ilişkisi yoktu (AUC 0,511).
 
+## Bilinen Sınırlılıklar
+
+- Kohortlar küçüktür (melanoma anti-PD1 kohortlarında `hugo_2016` / `riaz_2017` / `gide_2019`: n = 26–49); bu büyüklükte AUC güven aralıkları geniştir. “Yetersiz kanıt” (`E3_NONE`) etkinin yokluğunun kanıtı değildir.
+- Paketle gelen kohortlar ~2.800 genlik demo alt kümesidir; gerçek analiz için `fetch_all_cohorts()` ile tam transkriptom kohortları kullanılmalıdır.
+- Registry’deki 7 kohort: 5 melanoma (`van_allen_2015`, `hugo_2016`, `riaz_2017`, `gide_2019`, `liu_2019`), 1 ürotelyal (`imvigor210_2018`), 1 RCC (`braun_2020`). `van_allen_2015` (anti-CTLA4 / clinical_benefit) ile anti-PD1 / RECIST kohortları farklı ortamlardır. Karma havuzlanan özetler `R_POOLED_HETEROGENEOUS` ile işaretlenir; tabakalı özet tercih edilmelidir.
+- `riaz_2017`: ipilimumab öyküsü verisinde yoktur; tabakalama/düzeltme yapılamaz.
+- `Cytokine-5`: orijinal eğitim çalışmaları paket kohortlarıyla karşılaştırılmamıştır; bu kohortlarda AUC iyimser olabilir. Paketteki 4 gömülü kohort muhafazakâr biçimde bağımsız sayılmaz.
+- `liu_2019` ile `van_allen_2015`: string ID örtüşmesi 0’dır, ancak ikisi de dbGaP phs000452 ile ilişkilidir; hasta örtüşmesi kanıtlanmamıştır ama kesin olarak dışlanamaz.
+- `B7_Immune_Exclusion`, `Checkpoint_Axis` ve `Myeloid_Suppression` yayımlanmış doğrulanmış imzalar değil, derlenmiş eksenlerdir (`curated_axis`).
+- Bazı kohortlarda imza genleri eksiktir (CCL5: `van_allen_2015`, `braun_2020`, `liu_2019`; MRC1: aynı üç kohort; VSIR: `hugo_2016`, `gide_2019`, `imvigor210_2018`, `braun_2020`). Eksik gen düşürülür, ağırlıklar yeniden ölçeklenmez; `weights_as_published` yalnızca 18 genin tamamı bulunduğunda TRUE olur.
+- `imvigor210_2018` ham sayımlardır; yalnızca log2(x+1) uygulanır (bu kohort için yapılan doğrulama koşusunda CPM normalizasyonu AUC’yi en fazla 0,016 değiştirdi).
+- Beyond-infiltration: skor ile CD8 ekseni arasındaki korelasyon yüksektir; birçok kohort “exploratory” veya “failed_collinearity” olur ve anlamsız sonuç yokluk kanıtı değildir. `delta_auc_ci_low` / `delta_auc_ci_high` varsayılan `n_repeats = 5` ile NA’dır.
+- Yorumlama kural dosyasında `min_ci_low >= chance_level` koşulu çalışma anında doğrulanmaz (yalnızca varsayılan dosya bu koşulu sağlar).
+- Araç klinik karar desteği değildir; tedavi öncesi bulk RNA-seq üzerinde araştırma amaçlıdır.
+
 ## Lisans
 
 GNU GPL (>= 3). Ayrıntılar için `LICENSE.md`.

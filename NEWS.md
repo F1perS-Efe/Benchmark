@@ -23,6 +23,7 @@
 * Interpretation rules version 1.3.0 (added `R_POOLED_HETEROGENEOUS`; reworded `E3_NONE` and `R_SOURCE_GENE_GAP`).
 * `Cytokine-5` metadata now carries the full TCGEx citation, PMID and selection method, plus an explicit training-overlap caveat.
 * `Cytokine-5` metadata no longer claims derivation from the bundled cohorts; the non-independence flag is documented as a conservative choice pending overlap verification.
+* README now has a consolidated "Bilinen Sınırlılıklar" (known limitations) section.
 
 # SigBenchR 0.5.1
 
