@@ -165,7 +165,7 @@ gene_background:
     id: "R_GENE_BG_NARROW"
     severity: "info"
     title: "Narrow gene background"
-    template: "Narrow gene background ({n_genes} genes): this cohort is not a full transcriptome; custom signatures may lose coverage, and ss_rank / null permutation (null_p) results should be confirmed on a full-transcriptome background (fetch_all_cohorts())."
+    template: "Narrow gene background ({n_genes} genes): one or more cohorts are not a full transcriptome; custom signatures may lose coverage, and ss_rank / null permutation (null_p) results should be confirmed on a full-transcriptome background (fetch_all_cohorts())."
   full_rule:
     id: "R_GENE_BG_FULL"
     severity: "info"
