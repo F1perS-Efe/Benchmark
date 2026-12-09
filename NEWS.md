@@ -24,6 +24,7 @@
 * `Cytokine-5` metadata now carries the full TCGEx citation, PMID and selection method, plus an explicit training-overlap caveat.
 * `Cytokine-5` metadata no longer claims derivation from the bundled cohorts; the non-independence flag is documented as a conservative choice pending overlap verification.
 * README now has a consolidated "Bilinen Sınırlılıklar" (known limitations) section.
+* Updated `vignettes/SigBenchR-methodology.Rmd` to list all 18 standardized built-in signature metadata fields (including `citation` and `pmid`).
 
 # SigBenchR 0.5.1
 
