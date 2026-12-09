@@ -1202,7 +1202,8 @@ ui <- shiny::fluidPage(
               shiny::tags$li("Research exploration tool only; not designed for clinical decisions."),
               shiny::tags$li("Bundled datasets_ici are melanoma demo gene subsets with OS(/PFS); registry adds remote urothelial/RCC/melanoma full transcriptomes via fetch_cohort()."),
               shiny::tags$li("Plots, R code, and HTML report are driven only by the results() snapshot (res, sigs, params)."),
-              shiny::tags$li("Cytokine-5 includes derived_from (independent = FALSE); IFNG6 / Random3 are independent; Custom is independent = NA.")
+              shiny::tags$li("Cytokine-5 includes derived_from (independent = FALSE); IFNG6 / Random3 are independent; Custom is independent = NA."),
+              shiny::tags$li("B7_Immune_Exclusion, Checkpoint_Axis, and Myeloid_Suppression are curator-assembled pathway axes (category = curated_axis), not published prognostic ICI scores.")
             )
           )
         )

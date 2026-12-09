@@ -126,8 +126,9 @@ if (!compute_null && is.data.frame(results) && "null_p" %in% names(results)) {
     if (is.na(b) || !nzchar(b)) return(if (isTRUE(compute_null)) .em else "Not run")
     switch(
       b,
-      subsampled_panel_cohort = "Subsampled panel cohort (~2,800 genes)",
-      full_transcriptome = "Full transcriptome (>= 5,000 genes)",
+      subsampled_panel_cohort = "Subsampled panel cohort (n < 10,000 genes)",
+      intermediate_gene_background = "Intermediate gene background (10,000-14,999 genes)",
+      full_transcriptome = "Full transcriptome (n >= 15,000 genes)",
       partial_ortholog_subset = "Partial ortholog-mapped subset (restricted background)",
       b
     )
