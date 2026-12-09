@@ -29,6 +29,14 @@ load_interpretation_rules <- function(rules_path = NULL) {
   rules
 }
 
+#' @noRd
+.get_chance_level <- function(rules, default = 0.50) {
+  raw <- if (is.list(rules) && is.list(rules$auc)) rules$auc$chance_level else NULL
+  if (is.null(raw) || length(raw) == 0L) return(default)
+  val <- suppressWarnings(as.numeric(raw)[1])
+  if (length(val) == 1L && is.finite(val)) val else default
+}
+
 #' Build a 3-tier interpretive report model from benchmark outputs
 #'
 #' Evaluates deterministic YAML rules (`load_interpretation_rules()`) against
@@ -131,7 +139,7 @@ build_report_model <- function(results,
     active_method = active_method,
     pooled_unstratified = pooled_unstratified
   )
-  best_sig <- .pick_best_signature(cards)
+  best_sig <- .pick_best_signature(cards, rules = rules)
   gene_bg <- .summarize_gene_background(results = results, datasets = datasets)
   alerts <- .evaluate_report_alerts(
     results = results,
@@ -283,6 +291,8 @@ build_report_model <- function(results,
   }
 
   tiers <- rules$evidence_tiers
+  chance_lvl <- .get_chance_level(rules)
+  chance_str <- sprintf("%.2f", chance_lvl)
   k_vec <- if ("n_cohorts" %in% names(summary_tbl)) summary_tbl$n_cohorts else summary_tbl$n_datasets
   i2_vec <- if ("i2_logit" %in% names(summary_tbl)) summary_tbl$i2_logit else rep(NA_real_, nrow(summary_tbl))
   k_force_expl <- if (!is.null(rules$small_k_meta$max_cohorts_force_exploratory)) {
@@ -323,11 +333,6 @@ build_report_model <- function(results,
       rule <- tiers$moderate
     }
     if (isTRUE(exploratory_meta) && identical(rule$id, tiers$moderate$id)) {
-      chance_lvl <- if (!is.null(rules$auc$chance_level)) {
-        as.numeric(rules$auc$chance_level)[1]
-      } else {
-        0.50
-      }
       if (!is.finite(ci_lo) || ci_lo <= chance_lvl) {
         rule <- tiers$none
       }
@@ -359,11 +364,11 @@ build_report_model <- function(results,
       priority_lbl
     }
     if (identical(rule$id, tiers$moderate$id) &&
-        is.finite(ci_lo) && ci_lo <= rules$auc$chance_level) {
-      priority_lbl <- "Exploratory Signal (CI crosses 0.50)"
+        is.finite(ci_lo) && ci_lo <= chance_lvl) {
+      priority_lbl <- sprintf("Exploratory Signal (CI crosses %s)", chance_str)
       verdict_lbl <- "Moderate"
       note_ci <- paste0(
-        " Note: 95% CI lower bound (", fmt_num(ci_lo), ") is <= 0.50."
+        " Note: 95% CI lower bound (", fmt_num(ci_lo), ") is <= ", chance_str, "."
       )
       interp <- paste0(interp, note_ci)
       why <- paste0(why, note_ci)
@@ -384,7 +389,7 @@ build_report_model <- function(results,
 
     chain <- as.character(rule$id)
     if (identical(rule$id, tiers$moderate$id) &&
-        is.finite(ci_lo) && ci_lo <= rules$auc$chance_level) {
+        is.finite(ci_lo) && ci_lo <= chance_lvl) {
       chain <- c(chain, rules$auc$ci_chance_rule$id)
     }
     if (isTRUE(exploratory_meta) && !identical(rule$id, tiers$unevaluable$id)) {
@@ -430,7 +435,7 @@ build_report_model <- function(results,
       ifelse(out$rule_id == "E3_NONE", 1L, 0L)
     )
   )
-  ci_above_chance <- is.finite(out$auc_re_ci_low) & (out$auc_re_ci_low > 0.50)
+  ci_above_chance <- is.finite(out$auc_re_ci_low) & (out$auc_re_ci_low > chance_lvl)
   ord <- order(
     -tier_rank,
     !ci_above_chance,
@@ -801,7 +806,7 @@ build_report_model <- function(results,
 }
 
 #' @noRd
-.pick_best_signature <- function(cards) {
+.pick_best_signature <- function(cards, rules = NULL) {
   if (!is.data.frame(cards) || nrow(cards) == 0L) {
     return(NULL)
   }
@@ -809,6 +814,7 @@ build_report_model <- function(results,
   if (nrow(valid) == 0L) {
     return(NULL)
   }
+  chance_lvl <- .get_chance_level(rules)
   builtin_all <- tryCatch(
     get_builtin_signatures(include_controls = TRUE),
     error = function(e) list()
@@ -831,7 +837,7 @@ build_report_model <- function(results,
       ifelse(valid$rule_id == "E3_NONE", 1L, 0L)
     )
   )
-  ci_above_chance <- is.finite(valid$auc_re_ci_low) & (valid$auc_re_ci_low > 0.50)
+  ci_above_chance <- is.finite(valid$auc_re_ci_low) & (valid$auc_re_ci_low > chance_lvl)
   ord <- order(
     -tier_rank,
     !ci_above_chance,
@@ -935,11 +941,12 @@ build_report_model <- function(results,
     )
   }
 
-  # 1) CI crosses chance level (<= 0.50)
+  # 1) CI crosses chance level
+  chance_lvl <- .get_chance_level(rules)
   if (is.data.frame(summary_tbl) && nrow(summary_tbl) > 0L && "auc_re_ci_low" %in% names(summary_tbl)) {
     k_vec <- if ("n_cohorts" %in% names(summary_tbl)) summary_tbl$n_cohorts else summary_tbl$n_datasets
     bad_ci <- which(k_vec > 0L & is.finite(summary_tbl$auc_re_ci_low) &
-                      summary_tbl$auc_re_ci_low <= rules$auc$chance_level)
+                      summary_tbl$auc_re_ci_low <= chance_lvl)
     if (length(bad_ci) > 0L) {
       min_lo <- min(summary_tbl$auc_re_ci_low[bad_ci], na.rm = TRUE)
       add_alert(rules$auc$ci_chance_rule, list(ci_low = sprintf("%.3f", min_lo)), sprintf("%.3f", min_lo))

@@ -26,6 +26,7 @@
 * README now has a consolidated "Bilinen Sınırlılıklar" (known limitations) section.
 * Updated `vignettes/SigBenchR-methodology.Rmd` to list all 18 standardized built-in signature metadata fields (including `citation` and `pmid`).
 * Updated `R_GENE_BG_NARROW` alert wording in `interpretation_rules.yml` to say "one or more cohorts" instead of singular "this cohort".
+* Unified `chance_level` resolution across `R/report_model.R` with a safe `0.50` fallback and dynamic threshold formatting in card labels, sorting, best-signature selection, and alerts.
 
 # SigBenchR 0.5.1
 
