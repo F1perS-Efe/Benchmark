@@ -178,7 +178,7 @@ generate_r_code <- function(signature_name = "Cytokine-5",
   has_remote_ici <- any(dataset_names %in% remote_ici_names)
   all_demo <- length(dataset_names) > 0L && all(dataset_names %in% demo_ds_names)
 
-  # Remote registry cohorts have no bundled subset → always emit load_cohort().
+  # Remote registry cohorts have no bundled subset -> always emit load_cohort().
   use_full_loader <- all_ici && (isTRUE(prefer_full) || isTRUE(has_remote_ici))
   if (length(unknown_ds) > 0L) {
     data_obj <- NULL

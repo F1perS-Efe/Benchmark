@@ -1,4 +1,4 @@
-# Template only — not loaded by default. Copy entries into a custom registry
+# Template only -- not loaded by default. Copy entries into a custom registry
 # (or extend cohort_registry.yml in a fork) after publishing Zenodo artifacts.
 cohorts:
   example_nsclc_pd1:

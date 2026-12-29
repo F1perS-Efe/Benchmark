@@ -28,7 +28,7 @@ plot_auc_heatmap <- function(results,
   if (nrow(df) == 0L) {
     stop("No non-skipped rows available to plot for the selected method.", call. = FALSE)
   }
-  # One tile per (signature, dataset) — guard against accidental duplicates
+  # One tile per (signature, dataset) -- guard against accidental duplicates
   if (all(c("dataset", "signature") %in% names(df))) {
     key <- paste(as.character(df$dataset), as.character(df$signature), sep = "\r")
     if (anyDuplicated(key) > 0L) {

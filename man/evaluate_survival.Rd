@@ -26,7 +26,7 @@ evaluate_survival(
 \code{"median"} is supported.}
 
 \item{orient_direction}{\code{"higher_better"} keeps the scaled score;
-\code{"lower_better"} negates it before Cox PH only. Kaplan–Meier High/Low
+\code{"lower_better"} negates it before Cox PH only. Kaplan-Meier High/Low
 strata and \code{median_surv_high} / \code{median_surv_low} always use the \strong{raw}
 (unflipped) score so labels mean high vs low expression, not oriented
 prognosis.}

@@ -20,7 +20,7 @@ data(signatures_demo, package = "SigBenchR", envir = environment())
 )
 
 # Melanoma-first defaults: never auto-select non-melanoma / uncached remotes.
-# Uncached remotes are listed as notes only — never as checkbox values — so they
+# Uncached remotes are listed as notes only -- never as checkbox values -- so they
 # cannot enter input$datasets or trip "not in active pool" validation.
 .melanoma_cohort_ids <- c(
   "van_allen_2015", "hugo_2016", "riaz_2017", "gide_2019", "liu_2019"
@@ -71,7 +71,7 @@ data(signatures_demo, package = "SigBenchR", envir = environment())
   missing_ids <- setdiff(registry_ids, available_ids)
   missing_labs <- vapply(missing_ids, function(id) {
     base_lab <- if (id %in% names(label_map)) unname(label_map[[id]]) else id
-    paste0(base_lab, " (indirilmedi — fetch_all_cohorts())")
+    paste0(base_lab, " (indirilmedi \u2014 fetch_all_cohorts())")
   }, character(1))
 
   selected <- intersect(.melanoma_cohort_ids, available_ids)
@@ -1295,7 +1295,7 @@ server <- function(input, output, session) {
     if (length(labs) < 1L) return(NULL)
     shiny::tags$div(
       class = "sb-note",
-      shiny::tags$strong("Henüz indirilmemiş registry kohortları: "),
+      shiny::tags$strong("Hen\u00fcz indirilmemi\u015f registry kohortlar\u0131: "),
       shiny::tags$ul(
         lapply(labs, function(x) shiny::tags$li(x))
       )

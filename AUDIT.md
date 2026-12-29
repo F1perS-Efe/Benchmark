@@ -1,0 +1,178 @@
+# SigBenchR Independent Audit — v0.5.2
+
+Date: 2026-12-30. Commit audited: `d1ec41d`.
+Environment: R 4.3.3 (Ubuntu 24.04), all `Imports` + test-relevant `Suggests` installed.
+`babelgene`, `homologene` and `SummarizedExperiment` were absent; tests depending on
+them skipped cleanly. Zenodo fetch and MD5 verification were exercised for `hugo_2016`.
+
+## Summary
+
+| Run | PASS | FAIL | ERROR |
+|---|---:|---:|---:|
+| `LC_CTYPE=POSIX`, before fix | 1823 | 12 | **58** |
+| `LANG=C.UTF-8`, before fix | 2125 | 1 | 0 |
+| `LC_CTYPE=POSIX`, after fix | **2136** | 1 | **0** |
+
+The single remaining FAIL is environmental: `test-faz9-package-hygiene.R` compares
+`Config/roxygen2/version` (8.1.1) against the installed roxygen2 (7.3.1 in this
+container). Not a defect.
+
+Three findings follow. Finding 1 is a shipped defect and is fixed in this commit.
+Findings 2 and 3 are open and require design decisions.
+
+---
+
+## Finding 1 — Non-ASCII bytes made shipped YAML locale-dependent (FIXED)
+
+`yaml::read_yaml()` mis-handles non-ASCII bytes when `LC_CTYPE` is not UTF-8.
+Three shipped YAML files each contained an em-dash (U+2014), producing **three
+distinct failure modes**:
+
+| File | Byte position | Failure mode | Visible? |
+|---|---|---|---|
+| `interpretation_rules.yml` L184 | inside a double-quoted scalar | hard scanner error | yes — 58 cascading errors |
+| `cohort_registry_template_nsclc.yml` L1 | leading comment | parses to an **empty document** | **no** |
+| `cohort_registry.yml` L308 | plain multi-line scalar | scalar **silently truncated** | **no** |
+
+The hard error cascades through `load_interpretation_rules()` into
+`build_report_model()`, `build_reproducibility_manifest()`,
+`format_methods_paragraph()`, verdict cards, the HTML report, the publication
+bundle and the Shiny report tab — i.e. the entire reporting layer.
+
+The two silent modes are more serious than the loud one. Measured on
+`cohort_registry.yml`:
+
+```
+liu_2019$note   LANG=C.UTF-8 : 157 characters
+liu_2019$note   LC_CTYPE=C   :  95 characters
+```
+
+The truncated 62 characters are `"zero string overlap does not prove zero
+biological overlap"` — the provenance caveat about possible patient overlap
+between `liu_2019` and `van_allen_2015`. Under a C locale that scientific
+warning silently disappears from the registry and from every manifest and
+publication bundle built from it. No condition is raised.
+
+This matters beyond tidiness: C is the default `LC_CTYPE` in minimal Docker
+images, cron jobs, systemd units and several CI runners.
+
+**Fix applied in this commit**
+
+- All non-ASCII replaced with ASCII in `R/`, `inst/`, `man/` and `NAMESPACE`:
+  `—` → `--`, `–` → `-`, `→` → `->`. User-visible Shiny strings use `\uXXXX`
+  escapes instead, so rendered output is byte-identical.
+- `DESCRIPTION` is deliberately exempt: it declares `Encoding: UTF-8`, carries
+  the author's name, and is not read by `yaml::read_yaml()`.
+- New `tests/testthat/test-encoding-portability.R` asserts (a) no non-ASCII
+  bytes in shipped files and (b) that all three YAML files parse *with full
+  content* under `LC_CTYPE=C` — content assertions, because the silent modes
+  raise nothing.
+- New CI job `c-locale-tests` runs the suite under `LC_ALL=C`. The existing
+  UTF-8 job structurally cannot detect any of this.
+
+As a side effect this also clears the `non-ASCII strings` NOTE that blocks CRAN
+submission. Note that `data-raw/ascii_fix.R` already existed in the repo — the
+tooling was there, the character simply crept back in.
+
+---
+
+## Finding 2 — The random-gene null does not preserve co-expression structure (OPEN)
+
+`null_permutation_test()` matches random draws to the signature on mean
+expression (5 quantiles) and gene SD (3 tertiles), but not on **mean inter-gene
+correlation (rho-bar)**. Published signatures are tightly co-expressed modules;
+random sets drawn from matched expression/SD cells are not.
+
+Measured on `hugo_2016`, observed rho-bar vs 500 matched random draws:
+
+| Gene set | Observed rho-bar | Matched random (median) | 95th pct | Random draws below observed |
+|---|---:|---:|---:|---:|
+| `NegCtrl_Ribosomal` | **+0.581** | +0.041 | +0.223 | 500 / 500 |
+| `T_Cell_Inflamed_GEP` | **+0.636** | +0.012 | +0.152 | 500 / 500 |
+
+A roughly 14-fold gap, with no random draw approaching the observed value. The
+null pool is therefore not structurally comparable to *any* real gene set —
+signatures and negative controls alike. Because
+`Var(mean) = (sigma^2 / k) * [1 + (k-1) * rho-bar]`, a set with rho-bar near
+zero collapses toward a constant as k grows and cannot discriminate anything,
+so the comparison is biased in favour of the observed signature.
+
+The symptom is already visible in the shipped data. In `hugo_2016`, the only
+signature with complete gene coverage in a default run is a negative control,
+and it passes:
+
+| Signature | Coverage | `coverage_status` | AUC | `null_p` |
+|---|---|---|---:|---:|
+| `NegCtrl_Ribosomal` | 10/10 (100%) | `ok` | 0.696 | **0.027 – 0.034** |
+| `T_Cell_Inflamed_GEP` | 7/18 (39%) | `low_power` | 0.464 | 0.549 |
+
+`null_p` for the control is stable across seeds 1 / 42 / 99 / 2026 at 2000
+permutations (0.0275, 0.0335, 0.0320, 0.0340), so this is structural rather
+than permutation noise. Ribosomal genes form a tight co-expression module —
+exactly like a real signature — and the null contains nothing comparably tight.
+
+`test-faz10-calibration-sim.R` (10.1) validates Type-I error on an i.i.d.
+`rnorm` matrix, where rho-bar is ~0 for both the signature and the null. It
+therefore cannot detect this bias by construction. None of the 2125 passing
+assertions covers it.
+
+**Suggested direction**
+
+1. Report observed rho-bar and the null draws' rho-bar per signature x cohort as
+   a diagnostic column. Cheapest, and consistent with the package's existing
+   honesty contract.
+2. Add a **label-permutation (self-contained) null** alongside the current
+   gene-resampling (competitive) null. These answer different questions —
+   "is this association real?" vs "is this gene set special among gene sets?" —
+   and reporting both, with an explicit flag where they disagree, is itself a
+   contribution.
+3. Add rho-bar as a third matching axis via rejection sampling, or stratify the
+   pool by co-expression module. For a >=15,000-gene background, subsample the
+   pool or chunk the correlation matrix rather than materialising it whole.
+
+Prior art worth citing: Wu & Smyth, *NAR* 2012 (`camera`, variance inflation
+from inter-gene correlation); Goeman & Bühlmann, *Bioinformatics* 2007
+(competitive vs self-contained gene-set tests).
+
+---
+
+## Finding 3 — Bundled demo data reduces the flagship signature to a fraction of its genes (OPEN)
+
+Running the README Quick Start verbatim:
+
+| Cohort | `T_Cell_Inflamed_GEP` genes found | AUC | `null_p` |
+|---|---|---:|---:|
+| `van_allen_2015` | 4 / 18 (22%) | 0.643 | 0.025 |
+| `gide_2019` | **5 / 18 (28%)** | **0.819** | **0.001** |
+| `hugo_2016` | 7 / 18 (39%) | 0.464 | 0.549 |
+| `riaz_2017` | 9 / 18 (50%) | 0.643 | 0.060 |
+
+The README documents 17/18 with `CCL5` missing, but that describes the Zenodo
+full-transcriptome layer, not what ships. `low_coverage = TRUE` and
+`coverage_status = "low_power"` are set correctly, yet an AUC and a `null_p`
+are still produced and still flow into pooled summaries. The most striking
+number in the demo — `gide_2019`, AUC 0.819, `null_p` 0.001 — is computed from
+5 of the signature's 18 genes.
+
+Compounding this: in the bundled subset the negative controls usually resolve
+to 0–2 genes and return `NA`, so the one safeguard that would surface Finding 2
+is itself disabled by the subsetting.
+
+**Suggested direction**
+
+Below a coverage threshold (e.g. 70%), return `NA` for `null_p` with an
+explicit reason rather than a flagged number. The flag is correct today, but a
+first-time user reads the number, not the flag. Alternatively, ship a subset
+chosen to retain full coverage for the built-in signatures and controls.
+
+---
+
+## Not defects
+
+`R CMD check`-relevant structure, cohort cache integrity (including mocked
+`file://` paths), ortholog policy, the two FDR families, PR-AUC tie and
+small-class guards, Shiny immutable-snapshot wiring and `reproducibility_hash`
+determinism all behave as documented. The negative controls, the `E3_NONE`
+"insufficient evidence is not evidence of absence" wording, the pooled
+heterogeneity guard and the `riaz_2017` ipilimumab-history caveat are stronger
+disclosure practice than most published packages in this area.
