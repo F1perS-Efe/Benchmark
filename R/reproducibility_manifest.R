@@ -217,8 +217,10 @@ export_manifest <- function(manifest, path, format = c("json", "yaml")) {
       ds <- datasets[[nm]]
       sids <- colnames(ds$expr)
       gids <- rownames(ds$expr)
-      expr_vals <- as.numeric(ds$expr)
-      expr_str <- paste(ifelse(is.finite(expr_vals), sprintf("%.8g", expr_vals), "NA"), collapse = ",")
+      expr_md5 <- .cohort_cached("expr_md5", list(ds$expr), {
+        expr_vals <- as.numeric(ds$expr)
+        .md5_string(paste(ifelse(is.finite(expr_vals), sprintf("%.8g", expr_vals), "NA"), collapse = ","))
+      })
       resp_col <- if (is.data.frame(ds$sample_meta) && "response_label" %in% names(ds$sample_meta)) {
         as.character(ds$sample_meta$response_label)
       } else if (is.data.frame(ds$sample_meta) && "response" %in% names(ds$sample_meta)) {
@@ -264,7 +266,7 @@ export_manifest <- function(manifest, path, format = c("json", "yaml")) {
         annotation_version = ann_ver,
         sample_ids_md5 = .md5_string(paste(sids, collapse = ",")),
         genes_md5 = .md5_string(paste(gids, collapse = ",")),
-        expr_values_md5 = .md5_string(expr_str),
+        expr_values_md5 = expr_md5,
         response_md5 = .md5_string(paste(ifelse(is.na(resp_col), "NA", resp_col), collapse = ",")),
         normalization = as.character(ds$info$normalization)[1],
         scale = as.character(ds$info$scale)[1]

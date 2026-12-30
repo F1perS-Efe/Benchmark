@@ -23,7 +23,8 @@ run_benchmark(
   n_perm = 1000L,
   seed = 42L,
   match_expression = FALSE,
-  compute_purity = FALSE
+  compute_purity = FALSE,
+  progress = NULL
 )
 }
 \arguments{
@@ -70,6 +71,10 @@ eslesmeli ornekleme.}
 
 \item{compute_purity}{Estimate tumor purity per cohort and add the purity
 columns below. Default \code{FALSE} (columns are present but \code{NA}).}
+
+\item{progress}{Optional \verb{function(done, total, dataset, signature)} called
+before each cohort x signature block, for progress display only. It runs
+with the RNG state preserved and cannot change the results.}
 }
 \value{
 \code{data.frame} sonuc tablosu:

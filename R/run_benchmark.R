@@ -31,6 +31,9 @@
 #'
 #' @param compute_purity Estimate tumor purity per cohort and add the purity
 #'   columns below. Default `FALSE` (columns are present but `NA`).
+#' @param progress Optional `function(done, total, dataset, signature)` called
+#'   before each cohort x signature block, for progress display only. It runs
+#'   with the RNG state preserved and cannot change the results.
 #'
 #' @return `data.frame` sonuc tablosu:
 #'   - ROC-AUC: `auc`, `auc_ci_low`, `auc_ci_high`, `auc_var`, `var_zero`, `small_cohort`
@@ -86,7 +89,8 @@ run_benchmark <- function(signatures,
                           n_perm = 1000L,
                           seed = 42L,
                           match_expression = FALSE,
-                          compute_purity = FALSE) {
+                          compute_purity = FALSE,
+                          progress = NULL) {
   if (is.null(names(signatures)) || any(!nzchar(names(signatures)))) {
     stop("`signatures` must be a named list.", call. = FALSE)
   }
@@ -239,6 +243,7 @@ run_benchmark <- function(signatures,
     expr_full <- prep$expr_kept
     y_kept <- prep$y_kept
     y_full <- y_kept
+    null_context <- new.env(parent = emptyenv())
     purity <- if (isTRUE(compute_purity)) .cohort_purity(expr_full, y_kept) else NULL
     if (!is.null(purity) && identical(purity$diagnostics$status, "invalid")) {
       purity_missing <- c(purity_missing, paste0(ds_name, ": ", purity$diagnostics$reason))
@@ -274,6 +279,13 @@ run_benchmark <- function(signatures,
     }
 
     for (sig_name in names(signatures)) {
+      if (is.function(progress)) {
+        withr::with_preserve_seed(progress(
+          (match(ds_name, names(datasets)) - 1L) * length(signatures) +
+            match(sig_name, names(signatures)) - 1L,
+          length(datasets) * length(signatures), ds_name, sig_name
+        ))
+      }
       sig <- .as_signature(signatures[[sig_name]], name = sig_name)
       sig_dir <- .normalize_roc_direction(sig$direction, default = direction)
 
@@ -559,7 +571,7 @@ run_benchmark <- function(signatures,
             character(0)
           }
           null_res <- tryCatch(
-            null_permutation_test(
+            .null_permutation_run(
               mat = expr_full,
               response = y_full,
               n_genes = n_up_f,
@@ -574,7 +586,8 @@ run_benchmark <- function(signatures,
               signature_genes_down = if (length(sig_dn) > 0L) sig_dn else NULL,
               observed_scores = scores_use,
               min_genes = min_genes,
-              weights = sig$weights
+              weights = sig$weights,
+              context = null_context
             ),
             error = function(e) e
           )

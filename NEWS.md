@@ -1,5 +1,56 @@
 # SigBenchR (development version)
 
+* **Fix: platform-stable rank scores:** rank-method sample means are computed
+  from integer rank sums, so equal theoretical scores stay tied on macOS and
+  Linux. Weighted rank scores are rounded to 12 decimals to drop platform
+  accumulator noise. Competitive null p-values are unchanged; a few rank AUCs
+  move by one Mann-Whitney step where a tie was previously broken by rounding.
+
+* **Fix: gray page after an update under a running app:** `run_app()` now reads
+  the app once at launch. Before, replacing the package or editing `app.R` while
+  the app was open combined the new page with the old R code, and each new
+  session disconnected. A lost connection now shows an explanation.
+
+* **Fast core run and optional stress tests in the app:** "Run Benchmark" now
+  computes scores, ROC-AUC, PR-AUC, the heatmap and the summary cards only. The
+  null and co-expression test, the purity and infiltration adjustment and the
+  cutoff transfer are check boxes (off by default) and can also be started later
+  from their own tab without repeating the benchmark; results and
+  `reproducibility_hash` equal those of a single run with the test selected.
+  "Run All Stress Tests (Publication Mode)" runs everything with at least
+  1000 permutations, the PR-AUC bootstrap and the stable-disease policy check,
+  which were the previous app defaults. Tests that were not run are labelled
+  "Not run" and never shown as a pass. Exports still complete the infiltration,
+  purity and transfer analyses, but do not start the null test.
+* **Faster null models, identical results:** `null_permutation_test()` scores
+  its draws in blocks with an exact rank-sum AUC, and `run_benchmark()` shares
+  the cohort-level row statistics between signatures and methods. The app reuses
+  prepared cohorts, ESTIMATE purity and cohort fingerprints within a session,
+  keyed by data content. Package defaults and plain R calls are unchanged.
+
+* **Shiny app and HTML report redesign (presentation only):** the app opens on
+  a start page with cohorts grouped by cancer type, and the first results tab
+  and the top of the report answer five questions in plain language (cohorts,
+  signal, null models, confounding, cutoff transfer) with the tables one click
+  away. Cohorts are grouped by cancer type with treatment and gene-background
+  tags and one-click selections; signatures are searchable, grouped by role and
+  have presets (`Core 9`, `Full 29`, `+ Controls`). New `build_question_summary()`
+  and `status_tone()` produce the answers and badge tones from an existing report
+  model. No statistic, default, rule or `reproducibility_hash` changes; a test
+  that was not run or could not be evaluated is never shown as a pass.
+
+* **Faster benchmark and on-demand deep analyses:** the random gene-set null and
+  the repeated cross-validation look up genes once instead of in every draw or
+  fold; results are identical for the same seed (`match_expression = TRUE`,
+  `ss_rank` and duplicated gene names keep the previous path). In the app, "Run
+  Benchmark" shows its current step and no longer waits for the
+  beyond-infiltration, beyond-purity and cutoff-transfer analyses; "Run Deep
+  Analyses" runs them once per input set, and exports always include them. A
+  "Fast preview" option lowers only the number of null permutations and is
+  labelled as a preview. The Cohort & Method Performance and Biological Depth
+  tabs now show one takeaway, one figure and a short table per question.
+  `run_benchmark()` gains `progress`, for display only.
+
 * **Cutoff transfer between cohorts:** new `cross_cohort_transfer()` learns a
   cutoff on one cohort, applies it unchanged to another, and compares raw with
   within-cohort standardized scores (`transfer_drop_*`, `threshold_shift_flag`,

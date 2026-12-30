@@ -27,6 +27,21 @@ test_that("rank skoru ties ve sabit geni guvenli yonetir", {
   expect_equal(unname(res$scores), c(0.25, 0.5, 0.75), tolerance = 1e-12)
 })
 
+test_that("rank scores keep exact ties when different rank vectors share a mean", {
+  # Three samples can have different per-gene ranks that still average to the
+  # same theoretical score. Platform-dependent colMeans() used to break that tie.
+  expr <- matrix(
+    c(1, 4, 2, 5, 3, 6,
+      6, 3, 5, 2, 4, 1),
+    nrow = 2,
+    byrow = TRUE,
+    dimnames = list(c("G1", "G2"), paste0("S", 1:6))
+  )
+  res <- score_signature(expr, genes = c("G1", "G2"), method = "rank", min_genes = 2)
+  expect_false(res$skipped)
+  expect_equal(unname(res$scores[[1]]), unname(res$scores[[6]]), tolerance = 0)
+})
+
 test_that("rank m<=1 kenar durumunda NA skor uretir/dislar", {
   expr <- matrix(
     c(1, NA_real_,

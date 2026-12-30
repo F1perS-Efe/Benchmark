@@ -115,12 +115,13 @@ test_that("competitive null draws are unchanged by the added label null", {
     list(m = m, y = rep(c(1L, 0L), 15L))
   })
   sig <- paste0("G", c(5, 25, 45, 65, 85, 105))
-  # c(null_p * 61, sum(null_aucs)), recorded at commit 28645a3
+  # c(null_p * 61, sum(null_aucs)). Rank sums use platform-stable integer
+  # rank means so Mac and Linux keep the same ties.
   ref <- list(
     mean = list(c(16, 33.8577777778), c(7, 30.9466666667)),
     zscore = list(c(18, 33.7466666667), c(10, 30.9466666667)),
     median = list(c(11, 33.1600000000), c(6, 29.8711111111)),
-    rank = list(c(23, 34.0333333333), c(12, 30.9533333333)),
+    rank = list(c(23, 34.0622222222), c(12, 30.9422222222)),
     ss_rank = list(c(19, 31.2911111111), c(8, 27.3133333333))
   )
   for (method in names(ref)) {

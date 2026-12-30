@@ -318,6 +318,95 @@ score_signature <- function(expr,
   )
 }
 
+#' Per-gene average ranks and observed sample counts
+#'
+#' Average ranks are multiples of 1/2, so `2 * rank` is an integer and can be
+#' summed exactly. Used by rank scoring so equal theoretical means stay tied
+#' on every platform.
+#'
+#' @noRd
+.rank_rows <- function(mat) {
+  nr <- nrow(mat)
+  nc <- ncol(mat)
+  ranks <- matrix(NA_real_, nr, nc, dimnames = dimnames(mat))
+  n_obs <- integer(nr)
+  for (i in seq_len(nr)) {
+    x <- mat[i, ]
+    n_obs[[i]] <- sum(!is.na(x))
+    if (n_obs[[i]] > 1L) {
+      ranks[i, ] <- rank(x, ties.method = "average", na.last = "keep")
+    }
+  }
+  list(ranks = ranks, n_obs = n_obs)
+}
+
+#' Scale average ranks to `[0, 1]` with one division per gene
+#'
+#' @noRd
+.rank_scaled_matrix <- function(mat) {
+  tr <- .rank_rows(mat)
+  out <- matrix(NA_real_, nrow(mat), ncol(mat), dimnames = dimnames(mat))
+  for (i in seq_len(nrow(mat))) {
+    if (tr$n_obs[[i]] <= 1L) {
+      next
+    }
+    ok <- is.finite(tr$ranks[i, ])
+    rank2 <- as.integer(round(2 * tr$ranks[i, ok]))
+    out[i, ok] <- (rank2 - 2L) / (2L * (tr$n_obs[[i]] - 1L))
+  }
+  out
+}
+
+#' Unweighted rank-method sample scores from integer rank sums
+#'
+#' Genes are grouped by the number of observed samples so each group is an
+#' exact rational. The final division is the only floating-point step, which
+#' keeps true ties identical across platforms. `colMeans()` of already scaled
+#' ranks is not used: its accumulator is platform-dependent and breaks ties.
+#'
+#' @noRd
+.rank_mean_scores <- function(ranks, n_obs, rows = seq_len(nrow(ranks))) {
+  ranks <- ranks[rows, , drop = FALSE]
+  n_obs <- n_obs[rows]
+  ns <- ncol(ranks)
+  out <- vapply(seq_len(ns), function(j) {
+    ok <- is.finite(ranks[, j]) & n_obs > 1L
+    if (!any(ok)) {
+      return(NA_real_)
+    }
+    acc <- 0
+    cnt <- 0L
+    for (mm in unique(n_obs[ok])) {
+      idx <- which(ok & n_obs == mm)
+      rank2_sum <- sum(as.integer(round(2 * ranks[idx, j])))
+      acc <- acc + (rank2_sum - 2L * length(idx)) / (2 * (mm - 1L))
+      cnt <- cnt + length(idx)
+    }
+    acc / cnt
+  }, numeric(1))
+  names(out) <- colnames(ranks)
+  out
+}
+
+#' @noRd
+.rank_signature_scores <- function(mat) {
+  tr <- .rank_rows(mat)
+  .rank_mean_scores(tr$ranks, tr$n_obs)
+}
+
+#' Drop platform noise from rank-method sample scores
+#'
+#' Weighted rank scores still multiply scaled ranks by floating-point weights.
+#' Rounding to 12 decimals removes Mac/Linux accumulator noise while leaving
+#' any scientifically meaningful score gap unchanged.
+#'
+#' @noRd
+.stabilize_rank_scores <- function(x) {
+  ok <- is.finite(x)
+  x[ok] <- round(x[ok], 12L)
+  x
+}
+
 #' Cohort-relative mean/median/zscore/rank on a gene subset
 #'
 #' @noRd
@@ -334,18 +423,9 @@ score_signature <- function(expr,
     sub <- (sub - rm) / rsd
     sub[!is.finite(sub)] <- NA_real_
   } else if (method == "rank") {
-    sub <- t(apply(sub, 1L, function(x) {
-      m <- sum(!is.na(x))
-      if (m <= 1L) {
-        return(rep(NA_real_, length(x)))
-      }
-      r <- rank(x, ties.method = "average", na.last = "keep")
-      (r - 1) / (m - 1)
-    }))
-    if (!is.null(colnames(expr))) {
-      colnames(sub) <- colnames(expr)[seq_len(ncol(sub))]
-    }
-    rownames(sub) <- found
+    out <- .stabilize_rank_scores(.rank_signature_scores(sub))
+    names(out) <- colnames(expr)
+    return(out)
   }
 
   if (method == "median") {
@@ -422,14 +502,7 @@ score_signature <- function(expr,
     sub <- (sub - rm) / rsd
     sub[!is.finite(sub)] <- NA_real_
   } else if (method == "rank") {
-    sub <- t(apply(sub, 1L, function(x) {
-      m <- sum(!is.na(x))
-      if (m <= 1L) {
-        return(rep(NA_real_, length(x)))
-      }
-      r <- rank(x, ties.method = "average", na.last = "keep")
-      (r - 1) / (m - 1)
-    }))
+    sub <- .rank_scaled_matrix(sub)
     if (!is.null(colnames(expr))) {
       colnames(sub) <- colnames(expr)[seq_len(ncol(sub))]
     }
@@ -449,6 +522,9 @@ score_signature <- function(expr,
     sum(w_ok * x_ok) * scale_fac
   })
   names(out) <- colnames(expr)
+  if (identical(method, "rank")) {
+    out <- .stabilize_rank_scores(out)
+  }
   out
 }
 

@@ -769,19 +769,19 @@ isTRUE_vec <- function(x) {
                              sig_dir = "<",
                              inf_genes = NULL,
                              method = "zscore",
-                             eff_min_genes = 2L) {
+                             eff_min_genes = 2L,
+                             gene_map = NULL) {
   n_total <- nrow(df_glm)
-  use_fold_gene_prep <- !is.null(expr_sub) && !is.null(sig) &&
-    (method %in% c("zscore", "rank"))
+  use_fold_gene_prep <- .uses_fold_gene_prep(expr_sub, sig, method)
 
   if (use_fold_gene_prep) {
-    parsed_sig <- .parse_signature_genes(
-      sig$genes, sig$genes_up, sig$genes_down, weights = sig$weights
-    )
-    cov_up <- if (length(parsed_sig$genes_up) > 0L) match_genes(expr_sub, parsed_sig$genes_up) else .empty_gene_coverage()
-    cov_dn <- if (length(parsed_sig$genes_down) > 0L) match_genes(expr_sub, parsed_sig$genes_down) else .empty_gene_coverage()
-    # Without covariate genes, x_inf_raw is a precomputed single-sample score
-    cov_inf <- if (!is.null(inf_genes)) match_genes(expr_sub, inf_genes) else .empty_gene_coverage()
+    if (is.null(gene_map)) {
+      gene_map <- .fold_gene_map(expr_sub, sig, inf_genes)
+    }
+    parsed_sig <- gene_map$parsed_sig
+    cov_up <- gene_map$cov_up
+    cov_dn <- gene_map$cov_dn
+    cov_inf <- gene_map$cov_inf
 
     all_needed <- unique(c(cov_up$found, cov_dn$found, cov_inf$found))
     sub_mat <- expr_sub[all_needed, , drop = FALSE]
@@ -872,6 +872,35 @@ isTRUE_vec <- function(x) {
   )
 }
 
+#' Does the CV learn gene-level scaling inside each training fold?
+#'
+#' @noRd
+.uses_fold_gene_prep <- function(expr_sub, sig, method) {
+  !is.null(expr_sub) && !is.null(sig) && (method %in% c("zscore", "rank"))
+}
+
+#' Which matrix rows belong to the signature and to the covariate
+#'
+#' Depends on gene names only, never on expression values, responses or the
+#' fold split, so it is safe to compute once for all folds.
+#'
+#' @noRd
+.fold_gene_map <- function(expr_sub, sig, inf_genes) {
+  parsed_sig <- .parse_signature_genes(
+    sig$genes, sig$genes_up, sig$genes_down, weights = sig$weights
+  )
+  find <- function(genes) {
+    if (length(genes) > 0L) match_genes(expr_sub, genes) else .empty_gene_coverage()
+  }
+  list(
+    parsed_sig = parsed_sig,
+    cov_up = find(parsed_sig$genes_up),
+    cov_dn = find(parsed_sig$genes_down),
+    # Without covariate genes, x_inf_raw is a precomputed single-sample score
+    cov_inf = if (is.null(inf_genes)) .empty_gene_coverage() else match_genes(expr_sub, inf_genes)
+  )
+}
+
 #' Repeated stratified K-fold CV AUC (fold-level paired summary + OOF diagnostic)
 #'
 #' @noRd
@@ -897,6 +926,9 @@ isTRUE_vec <- function(x) {
   }
 
   n <- nrow(df_glm)
+  gene_map <- if (.uses_fold_gene_prep(expr_sub, sig, method)) {
+    .fold_gene_map(expr_sub, sig, inf_genes)
+  }
   run_cv <- function() {
     rep_auc_b <- rep(NA_real_, n_repeats)
     rep_auc_f <- rep(NA_real_, n_repeats)
@@ -930,7 +962,8 @@ isTRUE_vec <- function(x) {
           sig_dir = sig_dir,
           inf_genes = inf_genes,
           method = method,
-          eff_min_genes = eff_min_genes
+          eff_min_genes = eff_min_genes,
+          gene_map = gene_map
         )
         if (is.null(fold_data)) {
           next

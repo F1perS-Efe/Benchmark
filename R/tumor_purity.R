@@ -118,6 +118,13 @@ estimate_tumor_purity <- function(expr,
                                   min_coverage = 0.70,
                                   invalid_coverage = 0.20,
                                   min_common_coverage = 0.90) {
+  .cohort_cached(
+    "purity", list(expr, min_coverage, invalid_coverage, min_common_coverage),
+    .estimate_tumor_purity(expr, min_coverage, invalid_coverage, min_common_coverage)
+  )
+}
+
+.estimate_tumor_purity <- function(expr, min_coverage, invalid_coverage, min_common_coverage) {
   if (!is.matrix(expr)) {
     expr <- as.matrix(expr)
   }

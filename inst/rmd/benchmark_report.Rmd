@@ -157,6 +157,37 @@ if (!compute_null && is.data.frame(results) && "null_p" %in% names(results)) {
   invisible(NULL)
 }
 
+.esc_html <- function(x) {
+  x <- as.character(x)
+  x[is.na(x)] <- ""
+  x <- gsub("&", "&amp;", x, fixed = TRUE)
+  x <- gsub("<", "&lt;", x, fixed = TRUE)
+  gsub(">", "&gt;", x, fixed = TRUE)
+}
+
+# Plain-language answers shared with the Shiny app; display only.
+qs <- tryCatch(SigBenchR::build_question_summary(model), error = function(e) NULL)
+
+.pill <- function(label, text = label) {
+  sprintf(
+    "<span class='sb-pill sb-tone-%s'>%s</span>",
+    SigBenchR::status_tone(label), .esc_html(text)
+  )
+}
+
+# One-line answer to a summary question, repeated above the section it refers to
+.bottom_line <- function(id) {
+  if (!is.data.frame(qs) || !id %in% qs$id) {
+    return(invisible(NULL))
+  }
+  q <- qs[qs$id == id, , drop = FALSE]
+  cat(sprintf(
+    "<div class='sb-bottomline'><span class='sb-pill sb-tone-%s'>%s</span><span>%s</span></div>\n\n",
+    q$tone[1], .esc_html(q$badge[1]), .esc_html(q$answer[1])
+  ))
+  invisible(NULL)
+}
+
 .badge_class <- function(tier_label) {
   tl <- tolower(as.character(tier_label)[1])
   if (grepl("high|strong", tl)) return("sb-badge sb-badge-high")
@@ -166,18 +197,6 @@ if (!compute_null && is.data.frame(results) && "null_p" %in% names(results)) {
 ```
 
 # Tier 1: Executive Summary
-
-```{r clinical-decision-disclaimer, results='asis'}
-cat(paste0(
-  "<div class='sb-notice'><strong>Research use only.</strong> ",
-  "This report is not a clinical decision support tool. ",
-  "AUC measures discrimination between response classes, not calibrated ",
-  "clinical prediction. Weighted RNA-seq signature scores (e.g., <code>T_Cell_Inflamed_GEP</code> ",
-  "continuous regression coefficients) are evaluated on cohort transcriptomic scales and do not ",
-  "claim analytical equivalence to proprietary clinical assay platforms (e.g., NanoString nCounter). ",
-  "Thresholds must not be changed after inspecting results.</div>\n"
-))
-```
 
 ```{r tier1-run-narrative, results='asis'}
 narr <- if (!is.null(model)) model$tier1$run_narrative else NULL
@@ -196,13 +215,33 @@ if (length(paras) > 0L) {
     x <- gsub(">", "&gt;", x, fixed = TRUE)
     x
   }
-  cat("<div class='sb-takeaway'>\n")
+  cat("<div class='sb-lede'>\n")
   for (p in paras) {
     if (nzchar(as.character(p)[1])) {
       cat(sprintf("<p>%s</p>\n", .esc(p)))
     }
   }
   cat("</div>\n")
+}
+```
+
+```{r tier1-questions, results='asis'}
+if (is.data.frame(qs) && nrow(qs) > 0L) {
+  cat("### Why This Analysis, and What It Found\n\n")
+  cat("<ol class='sb-questions'>\n")
+  for (i in seq_len(nrow(qs))) {
+    cat(sprintf(
+      paste0(
+        "<li><div><div class='sb-q-titleline'><span class='sb-q-title'>%s</span>",
+        "<span class='sb-pill sb-tone-%s'>%s</span></div>",
+        "<p class='sb-q-answer'>%s</p>",
+        "<p class='sb-q-why'>%s <a href='#%s'>See the evidence</a></p></div></li>\n"
+      ),
+      .esc_html(qs$question[i]), qs$tone[i], .esc_html(qs$badge[i]),
+      .esc_html(qs$answer[i]), .esc_html(qs$why[i]), qs$anchor[i]
+    ))
+  }
+  cat("</ol>\n\n")
 }
 ```
 
@@ -225,26 +264,44 @@ if (!is.null(best) && nrow(best) > 0L) {
 }
 ```
 
-```{r tier1-alerts, results='asis'}
-alerts <- if (!is.null(model)) model$tier1$alerts else NULL
-if (is.data.frame(alerts) && nrow(alerts) > 0L) {
-  cat("### Key Alerts (Rule-Based & Statistical Diagnostics)\n\n")
-  for (i in seq_len(nrow(alerts))) {
-    cls <- if (identical(alerts$severity[i], "info")) "sb-alert sb-alert-info" else "sb-alert"
-    cat(sprintf(
-      "<div class='%s'><span class='sb-muted'>%s</span> <strong>%s:</strong> %s</div>\n",
-      cls, alerts$rule_id[i], alerts$title[i], alerts$message[i]
-    ))
-  }
-}
-```
-
 ```{r tier1-decision-cards, results='asis'}
 cards <- if (!is.null(model)) model$tier1$signature_cards else NULL
 if (is.data.frame(cards) && nrow(cards) > 0L) {
   cat("### Signature Verdict Cards\n\n")
   verdict_col <- if ("verdict_label" %in% names(cards)) cards$verdict_label else cards$priority_tier
   why_col <- if ("why_text" %in% names(cards)) cards$why_text else cards$interpretation
+  status_cols <- c(
+    Null = "null_status", NegCtrl = "negctrl_status", PosCtrl = "posctrl_status",
+    Infiltration = "beyond_inf_status", Purity = "beyond_purity_status", SD = "sd_status"
+  )
+  status_cols <- status_cols[status_cols %in% names(cards)]
+  cat("<div class='sb-verdict-grid'>\n")
+  for (i in seq_len(nrow(cards))) {
+    v <- as.character(verdict_col[i])
+    v_cls <- switch(tolower(v), strong = "sb-verdict sb-verdict-strong", moderate = "sb-verdict sb-verdict-moderate", "sb-verdict")
+    pills <- vapply(names(status_cols), function(nm) {
+      st <- as.character(cards[[status_cols[[nm]]]][i])
+      .pill(st, paste0(nm, ": ", st))
+    }, character(1))
+    cat(sprintf(
+      paste0(
+        "<div class='%s'><div class='sb-verdict-head'><span class='sb-verdict-name'>%s</span>",
+        "<span class='%s'>%s</span></div>",
+        "<div><span class='sb-verdict-auc'>%s</span><span class='sb-verdict-ci'>%s</span></div>",
+        "<p class='sb-verdict-why'>%s</p><div class='sb-verdict-pills'>%s</div></div>\n"
+      ),
+      v_cls, .esc_html(cards$signature[i]), .badge_class(v), .esc_html(v),
+      if (is.finite(cards$auc_re[i])) sprintf("AUC %.3f", cards$auc_re[i]) else "AUC unavailable",
+      if (is.finite(cards$auc_re_ci_low[i]) && is.finite(cards$auc_re_ci_high[i])) {
+        sprintf("95%% CI %.3f%s%.3f, k = %d, %s", cards$auc_re_ci_low[i], .en, cards$auc_re_ci_high[i], as.integer(cards$k[i]), .esc_html(cards$method[i]))
+      } else {
+        sprintf("k = %d, %s", as.integer(cards$k[i]), .esc_html(cards$method[i]))
+      },
+      .esc_html(why_col[i]), paste(pills, collapse = "")
+    ))
+  }
+  cat("</div>\n\n")
+  cat("<details class='sb-appendix'><summary>Full verdict table (all checks, priority band and rule ids)</summary>\n\n")
   card_df <- data.frame(
     Signature = cards$signature,
     Method = cards$method,
@@ -270,7 +327,34 @@ if (is.data.frame(cards) && nrow(cards) > 0L) {
     note_wrap = TRUE
   )
   cat("<div class='sb-takeaway'><strong>How to read this:</strong> Verdict is the plain-language call (Strong / Moderate / Weak (insufficient evidence; not evidence of no effect) / Unevaluable). Null and NegCtrl columns summarize negative-control checks; PosCtrl places the signature against known immune marker genes and does not affect the verdict; Beyond infiltration and SD sensitivity flag biological specificity and spectrum bias. Progressive disclosure details remain in Tier 2-3.</div>\n")
+  cat("\n</details>\n\n")
 }
+```
+
+```{r tier1-alerts, results='asis'}
+alerts <- if (!is.null(model)) model$tier1$alerts else NULL
+if (is.data.frame(alerts) && nrow(alerts) > 0L) {
+  cat("### Key Alerts (Rule-Based & Statistical Diagnostics)\n\n")
+  for (i in seq_len(nrow(alerts))) {
+    cls <- if (identical(alerts$severity[i], "info")) "sb-alert sb-alert-info" else "sb-alert"
+    cat(sprintf(
+      "<div class='%s'><span class='sb-muted'>%s</span> <strong>%s:</strong> %s</div>\n",
+      cls, alerts$rule_id[i], alerts$title[i], alerts$message[i]
+    ))
+  }
+}
+```
+
+```{r clinical-decision-disclaimer, results='asis'}
+cat(paste0(
+  "<div class='sb-notice'><strong>Research use only.</strong> ",
+  "This report is not a clinical decision support tool. ",
+  "AUC measures discrimination between response classes, not calibrated ",
+  "clinical prediction. Weighted RNA-seq signature scores (e.g., <code>T_Cell_Inflamed_GEP</code> ",
+  "continuous regression coefficients) are evaluated on cohort transcriptomic scales and do not ",
+  "claim analytical equivalence to proprietary clinical assay platforms (e.g., NanoString nCounter). ",
+  "Thresholds must not be changed after inspecting results.</div>\n"
+))
 ```
 
 # Tier 2: Comparative Evidence & Biological Context {.sb-tier-break}
@@ -278,6 +362,7 @@ if (is.data.frame(cards) && nrow(cards) > 0L) {
 ## Meta-Analysis Summary (Overall & Clinical Strata)
 
 ```{r meta-overall, results='asis'}
+.bottom_line("signal")
 sm_fmt <- if (!is.null(model)) model$tier2$summary_formatted else NULL
 if (is.data.frame(sm_fmt) && nrow(sm_fmt) > 0L) {
   .kable_wrap(
@@ -403,6 +488,7 @@ has_bi <- is.list(bi_obj) &&
 
 if (has_bi || (is.list(bi_obj) && is.data.frame(bi_obj$skipped_cohorts) && nrow(bi_obj$skipped_cohorts) > 0L)) {
   cat("\n\n## Beyond Infiltration (Adjusted Logistic Regression & Paired CV Delta-AUC)\n\n")
+  .bottom_line("confounding")
   narr_bi <- tryCatch(SigBenchR::format_beyond_inf_narrative(bi_obj), error = function(e) NULL)
   if (is.list(narr_bi) && length(narr_bi$paragraphs) > 0L) {
     cat("<div class='sb-takeaway'>\n")
@@ -543,6 +629,7 @@ if (!is.list(tt_obj) || !is.data.frame(tt_obj$pairs) || nrow(tt_obj$pairs) == 0L
 } else {
   pr <- tt_obj$pairs
   tp <- tt_obj$params
+  .bottom_line("cutoff")
   cat(paste0(
     "<div class='sb-takeaway'><strong>What this tests:</strong> A cutoff is learned on one cohort and applied unchanged to another. ",
     "AUC only needs the ranking of patients to hold; a cutoff also needs the same score scale. ",
@@ -657,6 +744,7 @@ if (has_surv) {
 <summary>Cohort-Level Performance, PR-AUC Stability, Null Permutation FDR & Coverage Diagnostics</summary>
 
 ```{r performance-table, results='asis'}
+.bottom_line("null")
 perf <- if (!is.null(model) && is.data.frame(model$tier3$cohort_metrics)) model$tier3$cohort_metrics else results
 if (is.data.frame(perf) && nrow(perf) > 0L) {
   cat(paste0(
