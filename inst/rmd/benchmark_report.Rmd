@@ -535,6 +535,84 @@ if (is.list(bp_obj) && is.data.frame(bp_obj$summary) && nrow(bp_obj$summary) > 0
 }
 ```
 
+```{r threshold-transfer, results='asis', fig.width=9, fig.height=5}
+tt_obj <- if (!is.null(model)) model$tier2$threshold_transfer else NULL
+cat("\n\n## Cutoff Transfer Between Cohorts\n\n")
+if (!is.list(tt_obj) || !is.data.frame(tt_obj$pairs) || nrow(tt_obj$pairs) == 0L) {
+  cat("<div class='sb-notice'><strong>Not evaluated:</strong> needs the datasets, the signatures and at least two evaluable cohorts.</div>\n\n")
+} else {
+  pr <- tt_obj$pairs
+  tp <- tt_obj$params
+  cat(paste0(
+    "<div class='sb-takeaway'><strong>What this tests:</strong> A cutoff is learned on one cohort and applied unchanged to another. ",
+    "AUC only needs the ranking of patients to hold; a cutoff also needs the same score scale. ",
+    "Scores here use the <strong>", tp$method, "</strong> method",
+    if (identical(tp$score_scale, "absolute")) {
+      ", whatever method the rest of the report uses, because <code>zscore</code> and <code>rank</code> scores are already cohort-relative and would hide scale differences. "
+    } else {
+      ", which is not on the absolute expression scale, so scale differences are partly hidden. "
+    },
+    "<strong>Raw</strong> applies the cutoff as it is; <strong>standardized</strong> first centers and scales each cohort, which needs the whole test cohort and cannot be done for a single patient. ",
+    "<strong>CV reference</strong> is the balanced accuracy of a cutoff learned by cross-validation inside the test cohort. ",
+    "Pairs share cohorts, so counts and medians are descriptive.</div>\n\n"
+  ))
+  nm <- pr$normalization_match[!duplicated(paste(pr$train_cohort, pr$test_cohort))]
+  if (any(nm %in% FALSE)) {
+    cat(sprintf(
+      "<div class='sb-notice'><strong>Different normalizations:</strong> %d of %d cohort pairs combine different expression units. A raw cutoff is not expected to transfer between them. Matching labels do not guarantee a matching scale either.</div>\n\n",
+      sum(nm %in% FALSE), length(nm)
+    ))
+  }
+  tt_table <- function(d, first) {
+    cbind(first, data.frame(
+      `Pairs` = as.integer(d$n_pairs),
+      `Low coverage` = as.integer(d$n_low_coverage),
+      `Informative` = as.integer(d$n_informative),
+      `Median test AUC` = .fmt3(d$median_test_auc),
+      `Median BA raw` = .fmt3(d$median_ba_raw),
+      `Median BA standardized` = .fmt3(d$median_ba_z),
+      `Median CV reference` = .fmt3(d$median_oracle_cv_ba),
+      `Collapsed raw / standardized` = sprintf("%d / %d", d$n_collapsed_raw, d$n_collapsed_z),
+      `Flagged raw / standardized` = sprintf("%d / %d", d$n_flagged, d$n_flagged_z),
+      check.names = FALSE
+    ))
+  }
+  sm_tt <- tt_obj$summary
+  main <- sm_tt[sm_tt$scope != "leave_one_cohort_out", ]
+  .kable_wrap(tt_table(main, data.frame(Signature = main$signature)))
+  cat(sprintf(
+    "\n\nInformative: gene coverage is sufficient, neither cohort was used to derive the signature, and train and test AUC are at least %.2f. Collapsed: sensitivity or specificity at most %.2f. BA: balanced accuracy.\n\n",
+    tp$auc_min, tp$collapse_threshold
+  ))
+  loo <- sm_tt[sm_tt$scope == "leave_one_cohort_out", ]
+  if (nrow(loo) > 0L) {
+    cat("\n\n### Sensitivity: Leaving Out Each Cohort\n\n")
+    .kable_wrap(tt_table(loo, data.frame(`Cohort left out` = loo$excluded_cohort, check.names = FALSE)))
+  }
+  p_tt <- tryCatch(SigBenchR::plot_threshold_transfer(tt_obj), error = function(e) NULL)
+  if (!is.null(p_tt)) print(p_tt)
+  hit <- pr[pr$threshold_shift_flag %in% TRUE & !pr$low_coverage, ]
+  if (nrow(hit) > 0L) {
+    cat("\n\n### Flagged Pairs\n\n")
+    .kable_wrap(data.frame(
+      Signature = hit$signature,
+      `Train to test` = paste(hit$train_cohort, "to", hit$test_cohort),
+      `Test AUC` = .fmt3(hit$test_auc),
+      `Sens / spec raw` = sprintf("%.2f / %.2f", hit$sens_raw, hit$spec_raw),
+      `BA raw (95% CI)` = .fmt_auc_ci(hit$ba_raw, hit$ba_raw_ci_low, hit$ba_raw_ci_high),
+      `BA standardized (95% CI)` = .fmt_auc_ci(hit$ba_z, hit$ba_z_ci_low, hit$ba_z_ci_high),
+      `Own cutoff / CV reference` = sprintf("%.3f / %.3f", hit$oracle_ba, hit$oracle_cv_ba),
+      Normalization = paste(hit$normalization_train, "to", hit$normalization_test),
+      Pattern = ifelse(
+        hit$transfer_status == "inconclusive",
+        "raw cutoff fails, cause unclear", gsub("_", " ", hit$transfer_status)
+      ),
+      check.names = FALSE
+    ), note_wrap = TRUE)
+  }
+}
+```
+
 ```{r clinical-benefit, results='asis'}
 surv_tbl <- if (!is.null(model) && !is.null(model$tier2$survival)) model$tier2$survival else surv_res
 has_surv <- !is.null(surv_tbl) && is.data.frame(surv_tbl) && nrow(surv_tbl) > 0L

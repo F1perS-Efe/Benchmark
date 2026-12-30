@@ -135,7 +135,25 @@ bp <- test_beyond_purity(datasets_ici["gide_2019"], sigs[["IFNG6"]])
 bp$skipped_cohorts
 ```
 
-# 7. Session Information
+# 7. Cutoff Transfer Between Cohorts
+
+AUC depends only on the ranking of samples, so it can hold in a new cohort while a fixed cutoff fails. `cross_cohort_transfer()` learns a cutoff $t$ on a training cohort (by default maximizing sensitivity + specificity - 1) and applies it unchanged to a test cohort:
+
+* **Raw:** a test sample is positive if $s \ge t$. This needs both cohorts on the same score scale.
+* **Standardized:** each cohort is first centered and scaled by its own mean and SD. This removes shift and scale differences, but it needs the whole test cohort and assumes a similar responder fraction.
+* **Reference:** the test cohort's own best cutoff is optimistic in small samples, so flags compare against a cutoff learned by cross-validation inside the test cohort (`oracle_cv_ba`).
+
+`transfer_status` separates `scale_shift` (standardization restores the cutoff) from `distribution_shift` (it does not). Pairs with AUC below 0.60 in either cohort are `not_informative`. `no_shift_detected` in a small cohort is not evidence that a cutoff is portable. Use `method = "mean"`: `zscore` and `rank` scores are already relative to the cohort.
+
+```{r threshold-transfer-demo}
+tt <- suppressWarnings(cross_cohort_transfer(
+  datasets_ici[c("gide_2019", "riaz_2017")], sigs["IFNG6"],
+  n_boot = 200L, cv_repeats = 5L
+))
+tt$pairs[, c("train_cohort", "test_cohort", "test_auc", "ba_raw", "ba_z", "oracle_cv_ba", "transfer_status", "normalization_match", "low_coverage")]
+```
+
+# 8. Session Information
 
 ```{r session-info}
 sessionInfo()

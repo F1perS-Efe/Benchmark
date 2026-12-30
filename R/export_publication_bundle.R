@@ -6,6 +6,7 @@
 #' `table_beyond_infiltration_per_cohort.csv`,
 #' `table_beyond_infiltration_summary.csv`,
 #' `table_beyond_purity_per_cohort.csv`, `table_beyond_purity_summary.csv`,
+#' `table_threshold_transfer.csv`, `table_threshold_transfer_summary.csv`,
 #' `table_survival_benchmark.csv`),
 #' machine-readable `analysis_objects.rds`, `manifest.json`, and
 #' `figure_legends.txt` containing methods summary, limitations, and
@@ -30,6 +31,8 @@
 #'   or named list across signatures).
 #' @param beyond_purity Optional `test_beyond_purity()` result (single list or
 #'   named list across signatures). Computed from `params_list` when `NULL`.
+#' @param threshold_transfer Optional [cross_cohort_transfer()] result. Computed
+#'   with `method = "mean"` from `params_list` when `NULL`.
 #'
 #' @return Normalized `output_path` (invisibly).
 #' @export
@@ -45,7 +48,8 @@ export_publication_bundle <- function(results,
                                       zip = TRUE,
                                       surv_res = NULL,
                                       beyond_inf = NULL,
-                                      beyond_purity = NULL) {
+                                      beyond_purity = NULL,
+                                      threshold_transfer = NULL) {
   if (!is.data.frame(results) || nrow(results) == 0L) {
     stop("`results` cannot be empty.", call. = FALSE)
   }
@@ -124,6 +128,14 @@ export_publication_bundle <- function(results,
     .beyond_purity_for_report(params_list, method)
   }
 
+  if (is.null(threshold_transfer)) {
+    threshold_transfer <- if (!is.null(report_model$tier2$threshold_transfer)) {
+      report_model$tier2$threshold_transfer
+    } else {
+      .threshold_transfer_for_report(params_list)
+    }
+  }
+
   if (is.null(report_model)) {
     report_model <- build_report_model(
       results = results,
@@ -131,9 +143,11 @@ export_publication_bundle <- function(results,
       params_list = params_list,
       surv_res = surv_res,
       beyond_inf = beyond_inf,
-      beyond_purity = beyond_purity
+      beyond_purity = beyond_purity,
+      threshold_transfer = threshold_transfer
     )
   } else {
+    report_model$tier2$threshold_transfer <- threshold_transfer
     if (is.null(report_model$tier2$survival) && is.data.frame(surv_res)) {
       report_model$tier2$survival <- surv_res
     }
@@ -281,6 +295,18 @@ export_publication_bundle <- function(results,
     }
   }
 
+  # Cutoff transfer between cohorts (when at least two cohorts are available)
+  tt_obj <- report_model$tier2$threshold_transfer
+  p_tt <- tryCatch(plot_threshold_transfer(tt_obj), error = function(e) NULL)
+  if (!is.null(p_tt)) {
+    for (ext in c("png", "pdf")) {
+      ggplot2::ggsave(
+        filename = file.path(work_dir, paste0("fig_threshold_transfer.", ext)),
+        plot = p_tt, width = 9, height = 5, dpi = 300
+      )
+    }
+  }
+
   # 2) Publication CSV tables (full numeric precision preserved; NA written as NA)
   meta_tbl <- report_model$tier2$summary_formatted
   if (!is.data.frame(meta_tbl)) {
@@ -338,6 +364,11 @@ export_publication_bundle <- function(results,
   utils::write.csv(bp_pc, file.path(work_dir, "table_beyond_purity_per_cohort.csv"), row.names = FALSE)
   utils::write.csv(bp_sm, file.path(work_dir, "table_beyond_purity_summary.csv"), row.names = FALSE)
 
+  tt_pairs <- if (is.data.frame(tt_obj$pairs)) tt_obj$pairs else data.frame()
+  tt_sm <- if (is.data.frame(tt_obj$summary)) tt_obj$summary else data.frame()
+  utils::write.csv(tt_pairs, file.path(work_dir, "table_threshold_transfer.csv"), row.names = FALSE)
+  utils::write.csv(tt_sm, file.path(work_dir, "table_threshold_transfer_summary.csv"), row.names = FALSE)
+
   surv_out <- if (is.data.frame(report_model$tier2$survival)) {
     report_model$tier2$survival
   } else {
@@ -354,6 +385,7 @@ export_publication_bundle <- function(results,
       manifest = manifest,
       beyond_infiltration = bi_obj,
       beyond_purity = bp_obj,
+      threshold_transfer = tt_obj,
       survival = surv_out
     ),
     file = file.path(work_dir, "analysis_objects.rds")
@@ -486,7 +518,17 @@ export_publication_bundle <- function(results,
     } else {
       "- fig_beyond_purity: SKIPPED (no finite beyond-purity delta-AUC; purity needs most ESTIMATE genes)."
     },
-    "- table_beyond_purity_per_cohort.csv & table_beyond_purity_summary.csv: Purity-adjusted logistic regression, delta_auc_purity, purity_auc, ESTIMATE gene coverage and purity_confounding_status."
+    "- table_beyond_purity_per_cohort.csv & table_beyond_purity_summary.csv: Purity-adjusted logistic regression, delta_auc_purity, purity_auc, ESTIMATE gene coverage and purity_confounding_status.",
+    if (!is.null(p_tt)) {
+      "- fig_threshold_transfer.{png,pdf}: Test AUC against balanced accuracy at the cutoff learned on another cohort, for raw and within-cohort standardized scores."
+    } else {
+      "- fig_threshold_transfer: SKIPPED (needs datasets, signatures and at least two evaluable cohorts)."
+    },
+    paste(
+      "- table_threshold_transfer.csv & table_threshold_transfer_summary.csv: Cutoff learned on train_cohort and applied unchanged to test_cohort (scoring method: mean unless supplied otherwise).",
+      "transfer_drop_* is relative to the optimistic cutoff of the test cohort itself, transfer_drop_cv_* to its cross-validated version; flags use the latter.",
+      "Standardized (_z) transfer needs the whole test cohort. Pairs share cohorts and are not independent; the summary is descriptive."
+    )
   )
   legend_lines <- c(
     legend_lines,

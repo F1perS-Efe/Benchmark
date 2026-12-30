@@ -61,6 +61,8 @@ load_interpretation_rules <- function(rules_path = NULL) {
 #' @param beyond_purity Optional `test_beyond_purity()` output (single result or
 #'   named list per signature). Informs the `beyond_purity_*` card fields and
 #'   alerts; evidence tiers are not affected.
+#' @param threshold_transfer Optional [cross_cohort_transfer()] output, stored in
+#'   `tier2`. Cards, alerts and evidence tiers are not affected.
 #'
 #' @return Named list with `tier1` (executive summary, best signature, decision
 #'   cards, deterministic alerts, plain-language `run_narrative`), `tier2`
@@ -79,7 +81,8 @@ build_report_model <- function(results,
                                sd_sens = NULL,
                                rules_path = NULL,
                                datasets = NULL,
-                               beyond_purity = NULL) {
+                               beyond_purity = NULL,
+                               threshold_transfer = NULL) {
   if (!is.data.frame(results)) {
     stop("`results` must be a data.frame.", call. = FALSE)
   }
@@ -230,6 +233,7 @@ build_report_model <- function(results,
       ref_axes = ref_axes,
       beyond_infiltration = bi_norm,
       beyond_purity = bp_norm,
+      threshold_transfer = threshold_transfer,
       survival = surv_res,
       sd_sensitivity = sd_sens
     ),

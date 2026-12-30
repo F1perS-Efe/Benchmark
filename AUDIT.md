@@ -252,6 +252,58 @@ high VIF alone. This is **fixed**: it now requires `exploratory_independent`.
 
 ---
 
+## Package 4 -- Cutoff transfer between cohorts (IMPLEMENTED, 2026-12-30)
+
+Added `cross_cohort_transfer()` and `plot_threshold_transfer()`. AUC needs only
+the ranking of samples to hold in a new cohort; a fixed cutoff also needs the
+same score scale. Raw transfer needs scores on the absolute expression scale, so
+the report, bundle and Shiny app use `method = "mean"` for this analysis.
+
+Design checks (simulation, normal scores, AUC 0.80, 600 runs):
+
+- The best cutoff of the test cohort itself is optimistic. With no signal at
+  n = 40 its balanced accuracy (BA) is 0.59, and with two identically distributed
+  cohorts the apparent drop exceeds 0.10 in 22% of runs. Flags therefore use a
+  cross-validated reference, which is 0.50 without signal.
+- Standardization has a cost. When the responder fraction differs (20% in
+  training, 60% in test, n = 100), standardized BA is 0.69 and raw BA 0.71.
+
+Measured on the 7 cached full cohorts (12 core signatures, `mean`, Youden):
+
+- 312 pairs of non-control signatures have adequate coverage and independent
+  cohorts. Only **44** have AUC of at least 0.60 in both cohorts.
+- In those 44, the raw cutoff collapses (sensitivity or specificity at most 0.10)
+  in **27** and the standardized cutoff in **0**. Median BA is 0.50 raw, 0.58
+  standardized and 0.61 for the cross-validated reference; median AUC is 0.67.
+- 15 of the 44 raw transfers are flagged. No negative-control pair is flagged.
+- Standardization prevents collapse, but BA stays modest because AUC is modest.
+
+Limitations:
+
+1. **Few cohorts carry the result.** The 44 pairs come from four cohorts
+   (`gide_2019`, `riaz_2017`, `van_allen_2015`, `imvigor210_2018`) and share
+   cohorts and genes. Counts and medians are descriptive.
+2. **Normalization and cohort are confounded.** All 44 pairs combine different
+   normalizations, so the effect of units cannot be separated from other cohort
+   differences. A matching label is no guarantee: from `riaz_2017` to
+   `hugo_2016` (both FPKM) 7 of 8 raw cutoffs collapse, although `hugo_2016` has
+   too little signal to judge the loss.
+3. Cohorts can lack different signature genes, which also moves raw scores
+   (`gene_set_match`). Restricting to shared genes would make the training cutoff
+   depend on the test cohort, so it is reported and not corrected.
+4. The bootstrap interval behind the flag does not include the uncertainty of the
+   cross-validated reference.
+5. Standardized transfer needs the whole test cohort and cannot score one patient.
+
+**Open data finding: `braun_2020` scale.** The cohort is labelled log2, but its
+expression values have median 31.3 and maximum 44.4, far above any log2(TPM + 1)
+matrix. Its own metadata gives median 23.3 and maximum 68.3. The cause is unknown
+and the data were not changed. All 88 raw transfers involving it collapse. This
+does not affect the counts above: its best signature AUC is 0.58, so it enters
+none of the 44 pairs, and leaving it out gives the same summary.
+
+---
+
 ## Not defects
 
 `R CMD check`-relevant structure, cohort cache integrity (including mocked

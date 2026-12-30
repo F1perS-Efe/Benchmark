@@ -108,6 +108,8 @@ Shiny arayüzü genişletilmiş kataloğun tamamını (24 imza, 3 negatif ve 2 p
 
    - **Tümör saflığı (`estimate_tumor_purity()`, `test_beyond_purity()`):** ESTIMATE stromal/immün skorlarından göreli saflık hesaplanır ve imzanın kestirilen saflığın ötesinde değer taşıyıp taşımadığı aynı CV tasarımıyla test edilir (`delta_auc_purity`, `purity_confounding_status`). Tam transkriptom gerekir; gömülü demo kohortlarında gen kapsaması yetersiz olduğundan sonuç `NA`’dır.
 
+   - **Eşik taşınabilirliği (`cross_cohort_transfer()`, `plot_threshold_transfer()`):** Bir kohortta öğrenilen kesme eşiği başka bir kohorta aynen uygulanır; ham skor ile kohort-içi standardize skor karşılaştırılır (`transfer_drop_*`, `threshold_shift_flag`, `transfer_status`). Bayraklar, test kohortunun iyimser kendi eşiğine değil çapraz doğrulanmış eşiğine göre hesaplanır. `zscore` ve `rank` skorları zaten kohorta göreli olduğundan rapor, bundle ve Shiny bu analizi her zaman `mean` ile yapar.
+
 5. **PR-AUC Bağlı Değer (Tie) ve Küçük Sınıf Korumaları (`pr_auc()`):**
    - Yoğun bağlı skorlarda Davis-Goadrich interpolasyonu sonlu değilse otomatik olarak `auc.integral` tahminine geri dönülür; `tie_fraction`, `small_positive_class` ($n_{\text{pos}} < 5$ veya $n_{\text{neg}} < 5$), `n_boot_valid` ve `ci_unreliable` alanları üretilir.
 
@@ -145,6 +147,8 @@ Shiny arayüzü genişletilmiş kataloğun tamamını (24 imza, 3 negatif ve 2 p
 - `imvigor210_2018` ham sayımlardır; yalnızca log2(x+1) uygulanır (bu kohort için yapılan doğrulama koşusunda CPM normalizasyonu AUC’yi en fazla 0,016 değiştirdi).
 - Beyond-infiltration: skor ile CD8 ekseni arasındaki korelasyon yüksektir; birçok kohort “exploratory” veya “failed_collinearity” olur ve anlamsız sonuç yokluk kanıtı değildir. `delta_auc_ci_low` / `delta_auc_ci_high` yalnızca `n_repeats >= 20` (varsayılan 20) iken hesaplanır; CV bölünme değişkenliğini gösterir, kohortun örnekleme belirsizliğini değil.
 - Beyond-purity: saflık aynı RNA’dan ve hatayla kestirilir. Pozitif sonuç gerçek saflık kaynaklı karıştırmayı dışlamaz (simülasyonda n = 100 iken yanlış pozitif oranı, ölçüm güvenirliği 0,80’de yaklaşık %24, 0,54’te %66). ESTIMATE immün skor içerdiği için immün imzalarda aşırı düzeltme veya immün-stromal karşıtlığından kaynaklanan baskılama (suppression) görülebilir.
+- Eşik taşınabilirliği: 7 tam kohortta her iki AUC'nin de en az 0,60 olduğu 44 imza-kohort çiftinin 27'sinde ham eşik çöker (duyarlılık veya özgüllük en fazla 0,10), standardize eşik hiçbirinde çökmez. Bu çiftler yalnızca dört kohorttan gelir ve hepsinde normalizasyon farklıdır; birim etkisi diğer kohort farklarından ayrılamaz. Standardize aktarım test kohortunun tamamını gerektirir, tek hastaya uygulanamaz.
+- `braun_2020`: log2 etiketlidir ancak ifade medyanı 31,3'tür; nedeni bilinmiyor. Bu kohortla ham eşik aktarımı yorumlanmamalıdır.
 - Yorumlama kural dosyasında `min_ci_low >= chance_level` koşulu çalışma anında doğrulanmaz (yalnızca varsayılan dosya bu koşulu sağlar).
 - Araç klinik karar desteği değildir; tedavi öncesi bulk RNA-seq üzerinde araştırma amaçlıdır.
 

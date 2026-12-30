@@ -17,7 +17,8 @@ export_publication_bundle(
   zip = TRUE,
   surv_res = NULL,
   beyond_inf = NULL,
-  beyond_purity = NULL
+  beyond_purity = NULL,
+  threshold_transfer = NULL
 )
 }
 \arguments{
@@ -52,6 +53,9 @@ or named list across signatures).}
 
 \item{beyond_purity}{Optional \code{test_beyond_purity()} result (single list or
 named list across signatures). Computed from \code{params_list} when \code{NULL}.}
+
+\item{threshold_transfer}{Optional \code{\link[=cross_cohort_transfer]{cross_cohort_transfer()}} result. Computed
+with \code{method = "mean"} from \code{params_list} when \code{NULL}.}
 }
 \value{
 Normalized \code{output_path} (invisibly).
@@ -63,6 +67,7 @@ tables (\code{table_meta_summary.csv}, \code{table_cohort_metrics.csv},
 \code{table_beyond_infiltration_per_cohort.csv},
 \code{table_beyond_infiltration_summary.csv},
 \code{table_beyond_purity_per_cohort.csv}, \code{table_beyond_purity_summary.csv},
+\code{table_threshold_transfer.csv}, \code{table_threshold_transfer_summary.csv},
 \code{table_survival_benchmark.csv}),
 machine-readable \code{analysis_objects.rds}, \code{manifest.json}, and
 \code{figure_legends.txt} containing methods summary, limitations, and

@@ -1141,6 +1141,17 @@ ui <- shiny::fluidPage(
           ),
           shiny::div(
             class = "sb-panel-block",
+            shiny::tags$h4(class = "sb-section", "Cutoff transfer between cohorts (uses the signature selected above)"),
+            shiny::tags$p(
+              class = "sb-hint",
+              "A cutoff is learned on one cohort and applied unchanged to another. AUC only needs the ranking to hold; a cutoff also needs the same score scale. Always computed with mean log2 scores, whatever method is selected, because zscore and rank are already cohort-relative. Standardized transfer needs the whole test cohort, so it cannot score a single new patient."
+            ),
+            shiny::uiOutput("threshold_transfer_summary"),
+            shiny::plotOutput("threshold_transfer_plot", height = "380px"),
+            shiny::tableOutput("threshold_transfer_table")
+          ),
+          shiny::div(
+            class = "sb-panel-block",
             shiny::tags$h4(class = "sb-section", "Reference immune-axis correlations"),
             shiny::tags$p(
               class = "sb-hint",
@@ -1881,6 +1892,20 @@ server <- function(input, output, session) {
       })),
       error = function(e) NULL
     )
+    tt_ctx <- if (length(snap$datasets) >= 2L) {
+      tryCatch(
+        suppressWarnings(SigBenchR::cross_cohort_transfer(
+          datasets = snap$datasets,
+          signatures = snap$sigs,
+          method = "mean",
+          sd_handling = snap$params$sd_handling,
+          direction = snap$params$direction,
+          coverage_threshold = snap$params$coverage_threshold,
+          seed = snap$params$seed
+        )),
+        error = function(e) NULL
+      )
+    }
     SigBenchR::build_report_model(
       results = snap$res,
       summary_tbl = NULL,
@@ -1891,7 +1916,8 @@ server <- function(input, output, session) {
       beyond_inf = bi_ctx,
       sd_sens = sd_sens_res(),
       datasets = snap$datasets,
-      beyond_purity = bp_ctx
+      beyond_purity = bp_ctx,
+      threshold_transfer = tt_ctx
     )
   })
 
@@ -3215,6 +3241,58 @@ server <- function(input, output, session) {
       "delta_auc_ci_low", "delta_auc_ci_high",
       "beta_unadjusted", "beta_adjusted", "lrt_p", "lrt_p_adj_bh",
       "n_sig_genes_in_purity_sets", "purity_confounding_status", "analysis_status"
+    )]
+  }, digits = 3)
+
+  # Cutoff transfer of the last run, for the signature selected above
+  threshold_transfer_sel <- shiny::reactive({
+    tt <- report_model()$tier2$threshold_transfer
+    shiny::validate(shiny::need(
+      is.list(tt),
+      "Cutoff transfer needs at least two cohorts. Select more cohorts and run again."
+    ))
+    sig_nm <- if (isTRUE(input$beyond_inf_sig %in% names(results()$sigs))) {
+      input$beyond_inf_sig
+    } else {
+      names(results()$sigs)[1]
+    }
+    lapply(tt[c("pairs", "summary", "skipped")], function(d) {
+      if (nrow(d) == 0L) d else d[d$signature %in% sig_nm, , drop = FALSE]
+    })
+  })
+  output$threshold_transfer_summary <- shiny::renderUI({
+    tt <- threshold_transfer_sel()
+    sm <- tt$summary
+    shiny::tagList(
+      if (nrow(sm) > 0L) {
+        shiny::tags$p(sprintf(
+          "%d of %d cohort pairs are informative (enough gene coverage, train and test AUC of at least 0.60). In these, the raw cutoff collapses in %d and the standardized cutoff in %d; %d raw transfers are flagged.",
+          sm$n_informative, sm$n_pairs, sm$n_collapsed_raw, sm$n_collapsed_z, sm$n_flagged
+        ))
+      },
+      if (nrow(sm) > 0L && sm$n_low_coverage > 0L) {
+        shiny::tags$p(sprintf("%d pairs have low gene coverage and are not counted.", sm$n_low_coverage))
+      },
+      if (nrow(tt$skipped) > 0L) {
+        shiny::tags$ul(lapply(
+          paste0(tt$skipped$cohort, ": ", tt$skipped$reason), shiny::tags$li
+        ))
+      }
+    )
+  })
+  output$threshold_transfer_plot <- shiny::renderPlot({
+    pairs <- threshold_transfer_sel()$pairs
+    shiny::validate(shiny::need(nrow(pairs) > 0L, "No evaluable cohort pairs for this signature."))
+    SigBenchR::plot_threshold_transfer(pairs, "heatmap", signature = pairs$signature[1])
+  })
+  output$threshold_transfer_table <- shiny::renderTable({
+    pairs <- threshold_transfer_sel()$pairs
+    if (nrow(pairs) == 0L) return(NULL)
+    pairs[, c(
+      "train_cohort", "test_cohort", "test_auc", "sens_raw", "spec_raw", "ba_raw",
+      "sens_z", "spec_z", "ba_z", "oracle_ba", "oracle_cv_ba",
+      "transfer_drop_raw", "transfer_drop_cv_raw", "threshold_shift_flag",
+      "transfer_status", "normalization_match", "low_coverage"
     )]
   }, digits = 3)
 

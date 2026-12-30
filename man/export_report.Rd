@@ -14,7 +14,8 @@ export_report(
   report_model = NULL,
   manifest = NULL,
   beyond_inf = NULL,
-  beyond_purity = NULL
+  beyond_purity = NULL,
+  threshold_transfer = NULL
 )
 }
 \arguments{
@@ -44,6 +45,10 @@ bazli liste).}
 
 \item{beyond_purity}{Optional \code{test_beyond_purity()} output (single result or
 named list per signature). Computed from \code{params_list} when \code{NULL}.}
+
+\item{threshold_transfer}{Optional \code{\link[=cross_cohort_transfer]{cross_cohort_transfer()}} result. Computed
+with \code{method = "mean"} from \code{params_list} (datasets and signatures) when
+\code{NULL} and \code{report_model} does not contain one.}
 }
 \value{
 \code{output_file} yolu (gorunmez).

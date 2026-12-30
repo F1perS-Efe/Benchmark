@@ -1,5 +1,16 @@
 # SigBenchR (development version)
 
+* **Cutoff transfer between cohorts:** new `cross_cohort_transfer()` learns a
+  cutoff on one cohort, applies it unchanged to another, and compares raw with
+  within-cohort standardized scores (`transfer_drop_*`, `threshold_shift_flag`,
+  `transfer_status`). Flags compare against a cross-validated cutoff of the test
+  cohort, because the cohort's own best cutoff is optimistic in small samples.
+  New `plot_threshold_transfer()`.
+* `build_report_model()`, `export_report()` and `export_publication_bundle()`
+  gain `threshold_transfer`. With datasets, signatures and at least two cohorts,
+  the HTML report, bundle (two tables and a figure) and Shiny app include the
+  analysis, always with `method = "mean"`. `run_benchmark()` output, evidence
+  tiers and interpretation rules are unchanged.
 * **Extended signature catalog:** `get_builtin_signatures(catalog = "extended")`
   adds 15 published signatures (10 positive, 5 negative direction) with DOI,
   PMID and `direction_evidence`, for 29 entries in total. The default
