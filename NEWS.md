@@ -16,6 +16,10 @@
 * Verdict cards gain `beyond_purity_status` / `beyond_purity_detail`; new alerts
   `BP-PURITY-CONFOUNDED` and `BP-LOW-PURITY-COVERAGE`; the publication bundle
   gains two beyond-purity tables and a figure. Evidence tiers are unchanged.
+* Fixed the beyond-infiltration verdict card, which showed "Adds value beyond
+  infiltration" whenever any cohort had a BH-adjusted LRT p < 0.05, even if the
+  adjusted effect or the CV delta-AUC was negative. It now uses
+  `n_independent`, so some cards change to "No clear added value".
 * Interpretation rules version 1.4.0 (added `beyond_purity`), which changes the
   rules MD5 and therefore `reproducibility_hash`.
 * **Label-permutation null:** `null_permutation_test()` and

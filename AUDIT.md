@@ -211,10 +211,11 @@ Open limitations:
    coefficients grow after adjustment although purity alone is uninformative,
    because estimated purity is minus (stromal + immune). The result is partly an
    immune-versus-stromal contrast. This is disclosed in the narrative and report.
-3. `R/report_model.R` reads `summary$adds_independent_value` for the
-   beyond-*infiltration* card, but that column does not exist, so the fallback
-   uses `min_lrt_p_adj_bh < 0.05` alone and ignores effect direction and
-   delta-AUC. Not changed here.
+
+Related defect, found here and **fixed** separately: the beyond-*infiltration*
+card read `summary$adds_independent_value`, a column that does not exist, and
+fell back to `min_lrt_p_adj_bh < 0.05` alone, ignoring effect direction and
+delta-AUC. It now uses `n_independent`.
 
 ---
 

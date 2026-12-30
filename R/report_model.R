@@ -631,12 +631,9 @@ build_report_model <- function(results,
       } else {
         data.frame()
       }
-      adds <- FALSE
-      if ("adds_independent_value" %in% names(sm_bi)) {
-        adds <- any(sm_bi$adds_independent_value %in% TRUE, na.rm = TRUE)
-      } else if ("min_lrt_p_adj_bh" %in% names(sm_bi)) {
-        adds <- any(is.finite(sm_bi$min_lrt_p_adj_bh) & sm_bi$min_lrt_p_adj_bh < 0.05, na.rm = TRUE)
-      }
+      # n_independent counts cohorts passing every gate at once: BH LRT < 0.05,
+      # positive adjusted effect, positive CV delta-AUC and valid diagnostics.
+      adds <- any(sm_bi$n_independent > 0L, na.rm = TRUE)
       explor <- FALSE
       if (nrow(pc_bi) > 0L) {
         explor <- (("low_epv" %in% names(pc_bi) && any(pc_bi$low_epv %in% TRUE, na.rm = TRUE)) ||

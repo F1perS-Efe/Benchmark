@@ -92,7 +92,7 @@ beyond_infiltration:
   unevaluable_label: "Beyond infiltration unevaluable"
   circularity_label: "Circularity with reference axis"
   pass_template: "Adjusted LRT suggests independent predictive value beyond the reference infiltration axis."
-  fail_template: "No BH-significant LRT support for value beyond infiltration."
+  fail_template: "No cohort met all criteria for value beyond infiltration (BH-adjusted LRT p < 0.05, positive adjusted effect and positive CV delta-AUC)."
   exploratory_template: "Beyond-infiltration signal is exploratory (low EPV, collinearity, or unstable CV)."
   unevaluable_template: "Beyond-infiltration test was not available for this signature."
   circularity_template: "High gene overlap with a reference immune axis; correlation/beyond-infiltration claims are circular."
