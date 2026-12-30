@@ -9,22 +9,43 @@
 # Modes 2 and 3 raise no condition, so only content assertions catch them.
 
 .enc_pkg_root <- function() {
-  if (dir.exists("../../inst")) "../.." else "."
+  for (cand in c(".", "..", "../..")) {
+    if (dir.exists(file.path(cand, "R")) &&
+        dir.exists(file.path(cand, "inst")) &&
+        file.exists(file.path(cand, "NAMESPACE"))) {
+      return(normalizePath(cand, mustWork = TRUE))
+    }
+  }
+  NULL
 }
 
 .enc_shipped_files <- function(root) {
+  if (is.null(root) || !nzchar(root)) {
+    return(character(0))
+  }
   dirs <- file.path(root, c("R", "inst", "man"))
   files <- unlist(lapply(dirs[dir.exists(dirs)], list.files,
-                         recursive = TRUE, full.names = TRUE))
+                         recursive = TRUE, full.names = TRUE),
+                  use.names = FALSE)
+  if (is.null(files)) {
+    files <- character(0)
+  }
   nm <- file.path(root, "NAMESPACE")
-  if (file.exists(nm)) files <- c(files, nm)
+  if (file.exists(nm)) {
+    files <- c(files, nm)
+  }
+  if (length(files) == 0L) {
+    return(character(0))
+  }
   files[file.info(files)$isdir %in% FALSE]
 }
 
 test_that("shipped R/, inst/, man/ and NAMESPACE contain no non-ASCII bytes", {
   root <- .enc_pkg_root()
   files <- .enc_shipped_files(root)
-  skip_if(length(files) == 0, "package sources not found")
+  if (is.null(root) || is.null(files) || length(files) == 0L) {
+    testthat::skip("Source tree not available")
+  }
 
   offenders <- character(0)
   for (f in files) {
@@ -43,6 +64,9 @@ test_that("shipped R/, inst/, man/ and NAMESPACE contain no non-ASCII bytes", {
 
 test_that("shipped YAML parses with full content under the C locale", {
   root <- .enc_pkg_root()
+  if (is.null(root)) {
+    testthat::skip("Source tree not available")
+  }
   rules_p <- file.path(root, "inst", "extdata", "interpretation_rules.yml")
   reg_p   <- file.path(root, "inst", "extdata", "cohort_registry.yml")
   tmpl_p  <- file.path(root, "inst", "extdata", "cohort_registry_template_nsclc.yml")
