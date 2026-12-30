@@ -1,0 +1,14 @@
+SigBenchR is distributed under GPL (>= 3).
+
+File: inst/extdata/estimate_genes.tsv
+  ESTIMATE stromal and immune gene sets (141 genes each) and the common-gene
+  universe (10391 symbols).
+  Origin: Yoshihara K, et al. Inferring tumour purity and stromal and immune
+    cell admixture from expression data. Nat Commun 2013;4:2612.
+    doi:10.1038/ncomms3612
+  Obtained from: CRAN package 'tidyestimate' 1.1.1 (Kai Aragaki), GPL (>= 2),
+    whose inst/COPYRIGHTS states for the upstream ESTIMATE package:
+    Copyright 2013-2016, MD Anderson Cancer Center (MDACC); License: GPL-2.
+
+The scoring code in R/tumor_purity.R is an independent implementation of the
+published algorithm; no source code was copied from either package.

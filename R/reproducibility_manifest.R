@@ -133,7 +133,9 @@ build_reproducibility_manifest <- function(results,
     has_survival = isTRUE(!is.null(report_model$tier2$survival) && is.data.frame(report_model$tier2$survival) && nrow(report_model$tier2$survival) > 0L),
     has_beyond_infiltration = isTRUE(!is.null(report_model$tier2$beyond_infiltration) && is.list(report_model$tier2$beyond_infiltration) &&
                                        is.data.frame(report_model$tier2$beyond_infiltration$per_cohort) &&
-                                       nrow(report_model$tier2$beyond_infiltration$per_cohort) > 0L)
+                                       nrow(report_model$tier2$beyond_infiltration$per_cohort) > 0L),
+    has_beyond_purity = is.data.frame(report_model$tier2$beyond_purity$per_cohort) &&
+      nrow(report_model$tier2$beyond_purity$per_cohort) > 0L
   )
 
   list(

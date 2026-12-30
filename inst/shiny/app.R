@@ -1127,10 +1127,20 @@ ui <- shiny::fluidPage(
           ),
           shiny::div(
             class = "sb-panel-block",
+            shiny::tags$h4(class = "sb-section", "Beyond tumor purity (uses the signature selected above)"),
+            shiny::tags$p(
+              class = "sb-hint",
+              "Tests whether the signature predicts response beyond relative tumor purity estimated from the same RNA (ESTIMATE). purity_auc is purity alone: above 0.5 means responders are relatively purer. Needs most ESTIMATE genes, so the bundled ~2.8k-gene demo cohorts are not evaluated."
+            ),
+            shiny::uiOutput("beyond_purity_summary"),
+            shiny::tableOutput("beyond_purity_table")
+          ),
+          shiny::div(
+            class = "sb-panel-block",
             shiny::tags$h4(class = "sb-section", "Reference immune-axis correlations"),
             shiny::tags$p(
               class = "sb-hint",
-              "Asterisk marks circular gene overlap with a reference axis."
+              "Asterisk marks circular gene overlap with a reference axis. Tumor_Purity is estimated from RNA (higher = purer); immune signatures usually correlate negatively with it."
             ),
             shiny::plotOutput("ref_axes_plot", height = "320px"),
             if (requireNamespace("DT", quietly = TRUE)) {
@@ -1706,7 +1716,8 @@ server <- function(input, output, session) {
         compute_null = params$compute_null,
         n_perm = params$n_perm,
         seed = params$seed,
-        match_expression = params$match_expression
+        match_expression = params$match_expression,
+        compute_purity = TRUE
       )
       shiny::incProgress(0.5)
       list(
@@ -1811,12 +1822,13 @@ server <- function(input, output, session) {
       list(heatmap_method = hm_snap, forest_signature = fsig_snap)
     )
     bio_ctx <- tryCatch(
-      SigBenchR::correlate_reference_axes(
+      suppressWarnings(SigBenchR::correlate_reference_axes(
         datasets = snap$datasets,
         signatures = snap$sigs,
         method = hm_snap,
-        sd_handling = snap$params$sd_handling
-      ),
+        sd_handling = snap$params$sd_handling,
+        include_purity = TRUE
+      )),
       error = function(e) NULL
     )
     surv_ctx <- tryCatch(
@@ -1853,6 +1865,18 @@ server <- function(input, output, session) {
       }),
       error = function(e) NULL
     )
+    bp_ctx <- tryCatch(
+      suppressWarnings(lapply(snap$sigs, function(sig) {
+        SigBenchR::test_beyond_purity(
+          datasets = snap$datasets,
+          signature = sig,
+          method = hm_snap,
+          sd_handling = snap$params$sd_handling,
+          direction = snap$params$direction
+        )
+      })),
+      error = function(e) NULL
+    )
     SigBenchR::build_report_model(
       results = snap$res,
       summary_tbl = NULL,
@@ -1862,7 +1886,8 @@ server <- function(input, output, session) {
       surv_res = surv_ctx,
       beyond_inf = bi_ctx,
       sd_sens = sd_sens_res(),
-      datasets = snap$datasets
+      datasets = snap$datasets,
+      beyond_purity = bp_ctx
     )
   })
 
@@ -2507,12 +2532,13 @@ server <- function(input, output, session) {
     snap <- results()
     hm <- .validated_hm_method(snap)
     ra <- tryCatch(
-      SigBenchR::correlate_reference_axes(
+      suppressWarnings(SigBenchR::correlate_reference_axes(
         datasets = snap$datasets,
         signatures = snap$sigs,
         method = hm,
-        sd_handling = snap$params$sd_handling
-      ),
+        sd_handling = snap$params$sd_handling,
+        include_purity = TRUE
+      )),
       error = function(e) NULL
     )
     if (!is.data.frame(ra) || nrow(ra) == 0L) {
@@ -2556,6 +2582,7 @@ server <- function(input, output, session) {
         "null_p_label", "null_p_label_adj_bh", "null_concordance",
         "rho_bar_obs", "rho_bar_null_mean",
         "background_type", "background_type_label",
+        "purity_auc", "purity_cor", "purity_status",
         "independent", "skipped", "skip_reason"
       )
       .dt_round(df[, intersect(cols, names(df)), drop = FALSE])
@@ -2571,6 +2598,7 @@ server <- function(input, output, session) {
         "null_p", "null_p_adj_bh", "null_p_adj_bh_global",
         "null_p_label", "null_p_label_adj_bh", "null_concordance",
         "rho_bar_obs", "rho_bar_null_mean", "background_type",
+        "purity_auc", "purity_cor", "purity_status",
         "low_coverage", "missing_genes"
       ),
       names(results()$res)
@@ -3141,6 +3169,50 @@ server <- function(input, output, session) {
     ))
     SigBenchR::plot_beyond_infiltration(bi)
   })
+
+  # Beyond-purity results of the last run, for the signature selected above
+  beyond_purity_sel <- shiny::reactive({
+    bp <- report_model()$tier2$beyond_purity
+    shiny::validate(shiny::need(is.list(bp), "Beyond-purity analysis unavailable for this snapshot."))
+    sig_nm <- if (isTRUE(input$beyond_inf_sig %in% names(results()$sigs))) {
+      input$beyond_inf_sig
+    } else {
+      names(results()$sigs)[1]
+    }
+    lapply(bp, function(d) d[d$signature %in% sig_nm, , drop = FALSE])
+  })
+  output$beyond_purity_summary <- shiny::renderUI({
+    bp <- beyond_purity_sel()
+    narr <- SigBenchR::format_beyond_purity_narrative(bp)
+    confounded <- isTRUE(bp$summary$n_purity_confounded[1] > 0L)
+    shiny::tagList(
+      if (confounded) {
+        shiny::div(
+          class = "sb-alert-item sb-alert-danger",
+          shiny::tags$strong("[PURITY-CONFOUNDED] "),
+          "This signature's association with response is consistent with tumor purity in at least one cohort."
+        )
+      },
+      shiny::div(
+        class = "sb-run-narrative",
+        lapply(narr$paragraphs, shiny::tags$p),
+        if (length(narr$skipped_lines) > 0L) {
+          shiny::tags$ul(lapply(narr$skipped_lines, shiny::tags$li))
+        }
+      )
+    )
+  })
+  output$beyond_purity_table <- shiny::renderTable({
+    pc <- beyond_purity_sel()$per_cohort
+    if (!is.data.frame(pc) || nrow(pc) == 0L) return(NULL)
+    pc[, c(
+      "cohort", "n", "epv", "purity_auc", "r_with_purity", "vif",
+      "auc_purity_only", "auc_combined", "delta_auc_purity",
+      "delta_auc_ci_low", "delta_auc_ci_high",
+      "beta_unadjusted", "beta_adjusted", "lrt_p", "lrt_p_adj_bh",
+      "n_sig_genes_in_purity_sets", "purity_confounding_status", "analysis_status"
+    )]
+  }, digits = 3)
 
   .format_beyond_inf_df <- function(pc) {
     if (!is.data.frame(pc) || nrow(pc) == 0L) return(pc)

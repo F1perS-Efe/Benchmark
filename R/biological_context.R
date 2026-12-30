@@ -20,12 +20,21 @@
 #' @param sd_handling Passed to `encode_response()`. Default `"exclude"`.
 #' @param apply_log2 Passed to `prepare_expression()`. Default `TRUE`.
 #' @param min_genes Minimum genes for scoring. Default `3L`.
+#' @param include_purity Add a `Tumor_Purity` axis (`purity_score` from
+#'   [estimate_tumor_purity()]; higher = relatively purer). Immune signatures
+#'   usually correlate negatively with it. Cohorts with insufficient ESTIMATE
+#'   gene coverage get no purity row and a warning. Default `FALSE`. Purity rows
+#'   form their own BH family, so other rows do not change.
 #' @param overlap_threshold Jaccard or overlap fraction threshold at or above
 #'   which `overlap_flag` is set to `TRUE` (default `0.50`).
 #'
 #' @return `data.frame` with columns `cohort`, `signature`, `reference_axis`,
 #'   `method`, `cor`, `p_value`, `n_samples`, `normalization`, `jaccard_overlap`,
-#'   `overlap_flag`, `overlap_note`.
+#'   `overlap_flag`, `overlap_note`. With `include_purity = TRUE` also
+#'   `purity_auc` (purity alone predicting response; above 0.5 means responders
+#'   are relatively purer) and `n_sig_genes_in_purity_sets`, both `NA` for the
+#'   other axes. `overlap_flag` is always `FALSE` for the purity axis; shared
+#'   genes are reported in `overlap_note` instead.
 #' @export
 correlate_reference_axes <- function(datasets,
                                      signatures,
@@ -35,7 +44,8 @@ correlate_reference_axes <- function(datasets,
                                      sd_handling = "exclude",
                                      apply_log2 = TRUE,
                                      min_genes = 3L,
-                                     overlap_threshold = 0.50) {
+                                     overlap_threshold = 0.50,
+                                     include_purity = FALSE) {
   if (is.null(names(datasets)) || any(!nzchar(names(datasets)))) {
     stop("`datasets` must be a named list.", call. = FALSE)
   }
@@ -52,6 +62,7 @@ correlate_reference_axes <- function(datasets,
 
   rows <- list()
   row_i <- 0L
+  purity_missing <- character(0)
 
   for (ds_name in names(datasets)) {
     prep <- tryCatch(
@@ -93,12 +104,27 @@ correlate_reference_axes <- function(datasets,
       expr_full, ref_signatures, method = method, min_genes = min_genes
     )
 
+    purity <- NULL
+    if (isTRUE(include_purity)) {
+      purity <- .cohort_purity(expr_full, y_kept)
+      if (identical(purity$diagnostics$status, "invalid")) {
+        purity_missing <- c(purity_missing, paste0(ds_name, ": ", purity$diagnostics$reason))
+      } else {
+        ref_scores[[.purity_axis_name]] <- purity$score
+      }
+    }
+
     for (sig_name in names(user_scores)) {
       s_user <- user_scores[[sig_name]]
       u_genes <- .extract_sig_genes_upper(signatures[[sig_name]])
       for (axis_name in names(ref_scores)) {
         s_ref <- ref_scores[[axis_name]]
-        r_genes <- .extract_sig_genes_upper(ref_signatures[[axis_name]])
+        is_purity <- !is.null(purity) && identical(axis_name, .purity_axis_name)
+        r_genes <- if (is_purity) {
+          character(0)
+        } else {
+          .extract_sig_genes_upper(ref_signatures[[axis_name]])
+        }
         common <- intersect(intersect(names(s_user), names(s_ref)), names(y_kept))
         if (length(common) < 3L) {
           next
@@ -131,6 +157,13 @@ correlate_reference_axes <- function(datasets,
         } else {
           NA_character_
         }
+        n_shared <- if (is_purity) .n_genes_in_purity_sets(signatures[[sig_name]]) else NA_integer_
+        if (is_purity && n_shared > 0L) {
+          ov_note <- sprintf(
+            "%d of %d signature genes are also ESTIMATE stromal/immune genes",
+            n_shared, length(u_genes)
+          )
+        }
         row_i <- row_i + 1L
         rows[[row_i]] <- data.frame(
           cohort = ds_name,
@@ -146,10 +179,20 @@ correlate_reference_axes <- function(datasets,
           overlap_note = ov_note,
           stringsAsFactors = FALSE
         )
+        if (isTRUE(include_purity)) {
+          rows[[row_i]]$purity_auc <- if (is_purity) purity$auc else NA_real_
+          rows[[row_i]]$n_sig_genes_in_purity_sets <- n_shared
+        }
       }
     }
   }
 
+  if (length(purity_missing) > 0L) {
+    warning(
+      "Tumor_Purity axis unavailable for ", paste(purity_missing, collapse = "; "),
+      call. = FALSE
+    )
+  }
   if (length(rows) == 0L) {
     return(data.frame(
       cohort = character(),
@@ -171,13 +214,18 @@ correlate_reference_axes <- function(datasets,
   out <- do.call(rbind, rows)
   rownames(out) <- NULL
   out$p_adj_bh <- NA_real_
-  ok_p <- is.finite(out$p_value)
-  if (any(ok_p)) {
-    out$p_adj_bh[ok_p] <- stats::p.adjust(out$p_value[ok_p], method = "BH")
+  # The purity axis is its own family so it never changes the other rows
+  is_purity_row <- isTRUE(include_purity) & out$reference_axis == .purity_axis_name
+  for (family in list(!is_purity_row, is_purity_row)) {
+    ok_p <- family & is.finite(out$p_value)
+    if (any(ok_p)) {
+      out$p_adj_bh[ok_p] <- stats::p.adjust(out$p_value[ok_p], method = "BH")
+    }
   }
   col_ord <- c(
     "cohort", "signature", "reference_axis", "method", "cor", "p_value", "p_adj_bh",
-    "n_samples", "normalization", "jaccard_overlap", "overlap_flag", "overlap_note"
+    "n_samples", "normalization", "jaccard_overlap", "overlap_flag", "overlap_note",
+    "purity_auc", "n_sig_genes_in_purity_sets"
   )
   out[, intersect(col_ord, names(out)), drop = FALSE]
 }

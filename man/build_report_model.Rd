@@ -14,7 +14,8 @@ build_report_model(
   beyond_inf = NULL,
   sd_sens = NULL,
   rules_path = NULL,
-  datasets = NULL
+  datasets = NULL,
+  beyond_purity = NULL
 )
 }
 \arguments{
@@ -41,6 +42,10 @@ signature).}
 
 \item{datasets}{Optional named dataset list used only for gene-background
 alerts when \code{results} lacks \code{cohort_n_genes} / \code{cohort_is_subset}.}
+
+\item{beyond_purity}{Optional \code{test_beyond_purity()} output (single result or
+named list per signature). Informs the \verb{beyond_purity_*} card fields and
+alerts; evidence tiers are not affected.}
 }
 \value{
 Named list with \code{tier1} (executive summary, best signature, decision

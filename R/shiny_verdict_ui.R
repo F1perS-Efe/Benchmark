@@ -130,6 +130,9 @@ render_verdict_cards <- function(cards, glossary = NULL) {
         detail_line("Null", row$null_detail[1]),
         detail_line("NegCtrl", row$negctrl_detail[1]),
         detail_line("Beyond infiltration", row$beyond_inf_detail[1]),
+        if ("beyond_purity_detail" %in% names(row)) {
+          detail_line("Beyond purity", row$beyond_purity_detail[1])
+        },
         detail_line("SD sensitivity", row$sd_detail[1]),
         shiny::tags$li(
           shiny::tags$strong("Coverage: "),
@@ -169,6 +172,9 @@ render_verdict_cards <- function(cards, glossary = NULL) {
         pill("Null", row$null_status[1]),
         pill("NegCtrl", row$negctrl_status[1]),
         pill("Infiltration", row$beyond_inf_status[1]),
+        if ("beyond_purity_status" %in% names(row)) {
+          pill("Purity", row$beyond_purity_status[1])
+        },
         pill("SD", row$sd_status[1]),
         pill("Coverage", cov_lab),
         pill("Circularity", circ_lab)

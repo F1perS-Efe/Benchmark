@@ -16,7 +16,8 @@ export_publication_bundle(
   coverage_threshold = 0.7,
   zip = TRUE,
   surv_res = NULL,
-  beyond_inf = NULL
+  beyond_inf = NULL,
+  beyond_purity = NULL
 )
 }
 \arguments{
@@ -48,6 +49,9 @@ or the first method in \code{results}).}
 
 \item{beyond_inf}{Optional \code{test_beyond_infiltration()} result (single list
 or named list across signatures).}
+
+\item{beyond_purity}{Optional \code{test_beyond_purity()} result (single list or
+named list across signatures). Computed from \code{params_list} when \code{NULL}.}
 }
 \value{
 Normalized \code{output_path} (invisibly).
@@ -57,7 +61,9 @@ Writes publication-resolution figures (300 DPI PNG + vector PDF), tidy CSV
 tables (\code{table_meta_summary.csv}, \code{table_cohort_metrics.csv},
 \code{table_tier1_verdicts.csv}, \code{table_tier1_alerts.csv},
 \code{table_beyond_infiltration_per_cohort.csv},
-\code{table_beyond_infiltration_summary.csv}, \code{table_survival_benchmark.csv}),
+\code{table_beyond_infiltration_summary.csv},
+\code{table_beyond_purity_per_cohort.csv}, \code{table_beyond_purity_summary.csv},
+\code{table_survival_benchmark.csv}),
 machine-readable \code{analysis_objects.rds}, \code{manifest.json}, and
 \code{figure_legends.txt} containing methods summary, limitations, and
 \code{reproducibility_hash}.

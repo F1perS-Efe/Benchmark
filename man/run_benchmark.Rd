@@ -22,7 +22,8 @@ run_benchmark(
   compute_null = FALSE,
   n_perm = 1000L,
   seed = 42L,
-  match_expression = FALSE
+  match_expression = FALSE,
+  compute_purity = FALSE
 )
 }
 \arguments{
@@ -66,6 +67,9 @@ self-contained label-permutation null). Varsayilan FALSE.}
 
 \item{match_expression}{Null icin ifade-ve-dispersiyon (2D ortalama x SD)
 eslesmeli ornekleme.}
+
+\item{compute_purity}{Estimate tumor purity per cohort and add the purity
+columns below. Default \code{FALSE} (columns are present but \code{NA}).}
 }
 \value{
 \code{data.frame} sonuc tablosu:
@@ -82,6 +86,13 @@ ailesinde global BH), \code{background_type}, \code{universe_size}
 \code{"competitive_only"}, \code{"label_only"}; raw p at 0.05)
 \item Co-expression diagnostics: \code{rho_bar_obs}, \code{rho_bar_null_mean}. See
 \code{\link[=null_permutation_test]{null_permutation_test()}} for definitions and limitations.
+\item Tumor purity (cohort level, repeated on each row): \code{purity_auc},
+\code{purity_auc_ci_low}, \code{purity_auc_ci_high} (purity alone; above 0.5 means
+responders are relatively purer), \code{purity_stromal_coverage_pct},
+\code{purity_immune_coverage_pct}, \code{purity_status}; and per signature
+\code{purity_cor}, the Spearman correlation of the raw score with purity. See
+\code{\link[=estimate_tumor_purity]{estimate_tumor_purity()}} and, for the adjusted test,
+\code{\link[=test_beyond_purity]{test_beyond_purity()}}.
 \item Kapsama ve metaveri: \code{coverage_pct}, \code{coverage_status}, \code{low_coverage},
 \code{n_alias_rescued}, \code{signed}, \code{treatment}, \code{endpoint_type},
 \code{cancer_type}, \code{normalization}, \code{power_auc70}, \code{independent},

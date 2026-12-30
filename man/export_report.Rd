@@ -13,7 +13,8 @@ export_report(
   surv_res = NULL,
   report_model = NULL,
   manifest = NULL,
-  beyond_inf = NULL
+  beyond_inf = NULL,
+  beyond_purity = NULL
 )
 }
 \arguments{
@@ -40,6 +41,9 @@ verilmisse ve kohortlarda sagkalim sutunlari varsa otomatik hesaplanir.}
 
 \item{beyond_inf}{Opsiyonel \code{test_beyond_infiltration()} ciktisi (veya imza
 bazli liste).}
+
+\item{beyond_purity}{Optional \code{test_beyond_purity()} output (single result or
+named list per signature). Computed from \code{params_list} when \code{NULL}.}
 }
 \value{
 \code{output_file} yolu (gorunmez).

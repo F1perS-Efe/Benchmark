@@ -115,7 +115,21 @@ bi$summary[, c("infiltration_axis", "n_cohorts", "n_independent", "stouffer_z", 
 bi$per_cohort[, c("cohort", "n", "epv", "vif", "delta_auc_combined", "delta_min", "delta_max", "lrt_p", "lrt_p_adj_bh", "analysis_status")]
 ```
 
-# 6. Session Information
+# 6. Tumor Purity as a Confounder
+
+`estimate_tumor_purity()` computes ESTIMATE stromal and immune scores and a relative `purity_score` (minus their sum). `test_beyond_purity()` then compares `response ~ sig_z + purity_z` with `response ~ purity_z`, using the same cross-validation and decision gates as the infiltration test.
+
+* **Relative, not absolute:** the published cosine transform to a purity fraction was fitted on Affymetrix arrays and is uncalibrated for RNA-seq. Models use the relative score.
+* **Coverage:** most of the 141 stromal and 141 immune genes are needed. The bundled demo cohorts are skipped with a reason, as shown below; use `fetch_all_cohorts()` for full matrices.
+* **Residual confounding:** purity is estimated with error, so a positive result does not exclude confounding by true tumor content.
+* **Shared immune component:** the estimate contains an immune score. Adjustment can remove genuine immune signal, or enlarge a coefficient by turning it into an immune-versus-stromal contrast.
+
+```{r beyond-purity-demo}
+bp <- test_beyond_purity(datasets_ici["gide_2019"], sigs[["IFNG6"]])
+bp$skipped_cohorts
+```
+
+# 7. Session Information
 
 ```{r session-info}
 sessionInfo()

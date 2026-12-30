@@ -4,7 +4,9 @@
 #' tables (`table_meta_summary.csv`, `table_cohort_metrics.csv`,
 #' `table_tier1_verdicts.csv`, `table_tier1_alerts.csv`,
 #' `table_beyond_infiltration_per_cohort.csv`,
-#' `table_beyond_infiltration_summary.csv`, `table_survival_benchmark.csv`),
+#' `table_beyond_infiltration_summary.csv`,
+#' `table_beyond_purity_per_cohort.csv`, `table_beyond_purity_summary.csv`,
+#' `table_survival_benchmark.csv`),
 #' machine-readable `analysis_objects.rds`, `manifest.json`, and
 #' `figure_legends.txt` containing methods summary, limitations, and
 #' `reproducibility_hash`.
@@ -26,6 +28,8 @@
 #' @param surv_res Optional `run_survival_benchmark()` `data.frame`.
 #' @param beyond_inf Optional `test_beyond_infiltration()` result (single list
 #'   or named list across signatures).
+#' @param beyond_purity Optional `test_beyond_purity()` result (single list or
+#'   named list across signatures). Computed from `params_list` when `NULL`.
 #'
 #' @return Normalized `output_path` (invisibly).
 #' @export
@@ -40,7 +44,8 @@ export_publication_bundle <- function(results,
                                       coverage_threshold = 0.70,
                                       zip = TRUE,
                                       surv_res = NULL,
-                                      beyond_inf = NULL) {
+                                      beyond_inf = NULL,
+                                      beyond_purity = NULL) {
   if (!is.data.frame(results) || nrow(results) == 0L) {
     stop("`results` cannot be empty.", call. = FALSE)
   }
@@ -109,13 +114,24 @@ export_publication_bundle <- function(results,
     beyond_inf <- .normalize_beyond_inf_for_report(beyond_inf)
   }
 
+  beyond_purity <- if (!is.null(beyond_purity)) {
+    .normalize_beyond_inf_for_report(beyond_purity)
+  } else if (!is.null(report_model$tier2$beyond_purity)) {
+    report_model$tier2$beyond_purity
+  } else if (!is.null(params_list$beyond_purity)) {
+    .normalize_beyond_inf_for_report(params_list$beyond_purity)
+  } else {
+    .beyond_purity_for_report(params_list, method)
+  }
+
   if (is.null(report_model)) {
     report_model <- build_report_model(
       results = results,
       summary_tbl = summary_tbl,
       params_list = params_list,
       surv_res = surv_res,
-      beyond_inf = beyond_inf
+      beyond_inf = beyond_inf,
+      beyond_purity = beyond_purity
     )
   } else {
     if (is.null(report_model$tier2$survival) && is.data.frame(surv_res)) {
@@ -123,6 +139,9 @@ export_publication_bundle <- function(results,
     }
     if (is.null(report_model$tier2$beyond_infiltration) && !is.null(beyond_inf)) {
       report_model$tier2$beyond_infiltration <- beyond_inf
+    }
+    if (is.null(report_model$tier2$beyond_purity) && !is.null(beyond_purity)) {
+      report_model$tier2$beyond_purity <- beyond_purity
     }
   }
   if (is.null(manifest)) {
@@ -250,6 +269,18 @@ export_publication_bundle <- function(results,
     wrote_bi <- TRUE
   }
 
+  # Beyond-purity delta-AUC forest (when available)
+  bp_obj <- report_model$tier2$beyond_purity
+  p_bp <- tryCatch(plot_beyond_purity(bp_obj), error = function(e) NULL)
+  if (!is.null(p_bp)) {
+    for (ext in c("png", "pdf")) {
+      ggplot2::ggsave(
+        filename = file.path(work_dir, paste0("fig_beyond_purity.", ext)),
+        plot = p_bp, width = 8, height = 4.5, dpi = 300
+      )
+    }
+  }
+
   # 2) Publication CSV tables (full numeric precision preserved; NA written as NA)
   meta_tbl <- report_model$tier2$summary_formatted
   if (!is.data.frame(meta_tbl)) {
@@ -268,6 +299,8 @@ export_publication_bundle <- function(results,
       "null_p_label", "null_p_label_adj_bh", "null_p_label_adj_bh_global",
       "null_concordance", "rho_bar_obs", "rho_bar_null_mean",
       "background_type", "universe_size", "power_auc70",
+      "purity_auc", "purity_auc_ci_low", "purity_auc_ci_high", "purity_cor",
+      "purity_stromal_coverage_pct", "purity_immune_coverage_pct", "purity_status",
       "independent", "normalization", "scale", "treatment", "endpoint_type",
       "skipped", "skip_reason"
     ),
@@ -300,6 +333,11 @@ export_publication_bundle <- function(results,
   utils::write.csv(bi_pc, file.path(work_dir, "table_beyond_infiltration_per_cohort.csv"), row.names = FALSE)
   utils::write.csv(bi_sm, file.path(work_dir, "table_beyond_infiltration_summary.csv"), row.names = FALSE)
 
+  bp_pc <- if (is.data.frame(bp_obj$per_cohort)) bp_obj$per_cohort else data.frame()
+  bp_sm <- if (is.data.frame(bp_obj$summary)) bp_obj$summary else data.frame()
+  utils::write.csv(bp_pc, file.path(work_dir, "table_beyond_purity_per_cohort.csv"), row.names = FALSE)
+  utils::write.csv(bp_sm, file.path(work_dir, "table_beyond_purity_summary.csv"), row.names = FALSE)
+
   surv_out <- if (is.data.frame(report_model$tier2$survival)) {
     report_model$tier2$survival
   } else {
@@ -315,6 +353,7 @@ export_publication_bundle <- function(results,
       report_model = report_model,
       manifest = manifest,
       beyond_infiltration = bi_obj,
+      beyond_purity = bp_obj,
       survival = surv_out
     ),
     file = file.path(work_dir, "analysis_objects.rds")
@@ -370,6 +409,7 @@ export_publication_bundle <- function(results,
         "Label-permutation (self-contained) p-values are reported alongside (null_p_label), with null_concordance marking disagreement at raw p = 0.05 and rho_bar_obs / rho_bar_null_mean giving mean inter-gene correlation of the signature and of the random gene sets. ",
         "Beyond-infiltration adjusted logistic models report fold-inside paired CV delta-AUC (with sd_delta_auc and Repeat SD / Range (min-max)), ",
         "BH-adjusted LRT p-values (lrt_p_adj_bh), EPV, VIF, analysis_status, and directional Stouffer Z cross-cohort synthesis. ",
+        "Beyond-purity models use the same design with relative tumor purity (negative ESTIMATE score, estimated from the same RNA) as covariate; estimated purity contains measurement error and an immune component, so residual confounding and over-adjustment are both possible. ",
         "Survival benchmarks adjust continuous Cox PH (p_adj_bh) and median-dichotomized Log-rank (logrank_p_adj_bh) as separate ",
         "hypothesis families while leaving Schoenfeld PH assumption checks (ph_p) unadjusted as a model diagnostic. ",
         "Cross-cohort AUC synthesis used logit-transformed AUC random-effects meta-analysis (REML) ",
@@ -439,6 +479,15 @@ export_publication_bundle <- function(results,
   } else {
     legend_lines <- c(legend_lines, "- fig_beyond_infiltration: SKIPPED (no finite beyond-infiltration delta-AUC).")
   }
+  legend_lines <- c(
+    legend_lines,
+    if (!is.null(p_bp)) {
+      "- fig_beyond_purity.{png,pdf}: Paired CV delta-AUC forest beyond RNA-estimated tumor purity (error bars: variability across CV repeats)."
+    } else {
+      "- fig_beyond_purity: SKIPPED (no finite beyond-purity delta-AUC; purity needs most ESTIMATE genes)."
+    },
+    "- table_beyond_purity_per_cohort.csv & table_beyond_purity_summary.csv: Purity-adjusted logistic regression, delta_auc_purity, purity_auc, ESTIMATE gene coverage and purity_confounding_status."
+  )
   legend_lines <- c(
     legend_lines,
     "- table_cohort_metrics.csv: Full-precision cohort x signature x method ROC-AUC, PR-AUC (with tie_fraction, small_positive_class, n_boot_valid, ci_unreliable), and null permutation metrics (null_p, null_p_adj_bh, null_p_adj_bh_global, null_p_label, null_p_label_adj_bh, null_p_label_adj_bh_global, null_concordance, rho_bar_obs, rho_bar_null_mean, background_type, universe_size).",

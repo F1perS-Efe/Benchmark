@@ -29,6 +29,9 @@
 #' @param match_expression Null icin ifade-ve-dispersiyon (2D ortalama x SD)
 #'   eslesmeli ornekleme.
 #'
+#' @param compute_purity Estimate tumor purity per cohort and add the purity
+#'   columns below. Default `FALSE` (columns are present but `NA`).
+#'
 #' @return `data.frame` sonuc tablosu:
 #'   - ROC-AUC: `auc`, `auc_ci_low`, `auc_ci_high`, `auc_var`, `var_zero`, `small_cohort`
 #'   - PR-AUC ve tanilari: `pr_auc`, `pr_baseline`, `pr_ci_low`, `pr_ci_high`,
@@ -42,6 +45,13 @@
 #'     `"competitive_only"`, `"label_only"`; raw p at 0.05)
 #'   - Co-expression diagnostics: `rho_bar_obs`, `rho_bar_null_mean`. See
 #'     [null_permutation_test()] for definitions and limitations.
+#'   - Tumor purity (cohort level, repeated on each row): `purity_auc`,
+#'     `purity_auc_ci_low`, `purity_auc_ci_high` (purity alone; above 0.5 means
+#'     responders are relatively purer), `purity_stromal_coverage_pct`,
+#'     `purity_immune_coverage_pct`, `purity_status`; and per signature
+#'     `purity_cor`, the Spearman correlation of the raw score with purity. See
+#'     [estimate_tumor_purity()] and, for the adjusted test,
+#'     [test_beyond_purity()].
 #'   - Kapsama ve metaveri: `coverage_pct`, `coverage_status`, `low_coverage`,
 #'     `n_alias_rescued`, `signed`, `treatment`, `endpoint_type`,
 #'     `cancer_type`, `normalization`, `power_auc70`, `independent`,
@@ -75,7 +85,8 @@ run_benchmark <- function(signatures,
                           compute_null = FALSE,
                           n_perm = 1000L,
                           seed = 42L,
-                          match_expression = FALSE) {
+                          match_expression = FALSE,
+                          compute_purity = FALSE) {
   if (is.null(names(signatures)) || any(!nzchar(names(signatures)))) {
     stop("`signatures` must be a named list.", call. = FALSE)
   }
@@ -118,6 +129,7 @@ run_benchmark <- function(signatures,
 
   rows <- list()
   row_i <- 0L
+  purity_missing <- character(0)
 
   for (ds_name in names(datasets)) {
     ds_raw <- datasets[[ds_name]]
@@ -161,7 +173,7 @@ run_benchmark <- function(signatures,
         }
         for (method in methods) {
           row_i <- row_i + 1L
-          rows[[row_i]] <- list(
+          rows[[row_i]] <- c(list(
             dataset = ds_name,
             signature = sig_name,
             method = method,
@@ -217,7 +229,7 @@ run_benchmark <- function(signatures,
             independent = indep_val,
             cohort_n_genes = cohort_n_genes,
             cohort_is_subset = cohort_is_subset
-          )
+          ), .purity_benchmark_cols(NULL))
         }
       }
       next
@@ -227,6 +239,10 @@ run_benchmark <- function(signatures,
     expr_full <- prep$expr_kept
     y_kept <- prep$y_kept
     y_full <- y_kept
+    purity <- if (isTRUE(compute_purity)) .cohort_purity(expr_full, y_kept) else NULL
+    if (!is.null(purity) && identical(purity$diagnostics$status, "invalid")) {
+      purity_missing <- c(purity_missing, paste0(ds_name, ": ", purity$diagnostics$reason))
+    }
 
     cancer <- if (!is.null(ds$sample_meta$cancer)) {
       paste(unique(as.character(ds$sample_meta$cancer)), collapse = ";")
@@ -351,7 +367,7 @@ run_benchmark <- function(signatures,
           )
         }
 
-        base <- list(
+        base <- c(list(
           dataset = ds_name,
           signature = sig_name,
           method = method,
@@ -423,7 +439,7 @@ run_benchmark <- function(signatures,
           independent = NA,
           cohort_n_genes = cohort_n_genes,
           cohort_is_subset = cohort_is_subset
-        )
+        ), .purity_benchmark_cols(purity))
 
         # P0-4: NULL derived_from -> NA (fail-closed); karakter vektor -> case-insensitive
         if (is.null(sig$derived_from)) {
@@ -473,6 +489,12 @@ run_benchmark <- function(signatures,
           next
         }
 
+        if (!is.null(purity) && !identical(purity$diagnostics$status, "invalid")) {
+          base$purity_cor <- suppressWarnings(stats::cor(
+            scores_use, purity$score[names(scores_use)],
+            method = "spearman", use = "complete.obs"
+          ))
+        }
         base$n <- roc_res$n
         base$n_pos <- roc_res$n_pos
         base$n_neg <- roc_res$n_neg
@@ -577,6 +599,14 @@ run_benchmark <- function(signatures,
         rows[[row_i]] <- base
       }
     }
+  }
+
+  if (length(purity_missing) > 0L) {
+    warning(
+      "Tumor purity unavailable (columns are NA) for ",
+      paste(purity_missing, collapse = "; "),
+      call. = FALSE
+    )
   }
 
   if (length(rows) == 0L) {

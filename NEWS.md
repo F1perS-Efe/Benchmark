@@ -1,5 +1,23 @@
 # SigBenchR (development version)
 
+* **Tumor purity:** new `estimate_tumor_purity()` computes ESTIMATE stromal,
+  immune and relative purity scores (Yoshihara et al. 2013) in base R, with no
+  new dependency. The Affymetrix-calibrated purity value is descriptive only for
+  RNA-seq. Cohorts with less than 20% stromal or immune gene coverage, including
+  all bundled demo cohorts, return `NA` with a reason.
+* **Confounder test:** new `test_beyond_purity()`, `plot_beyond_purity()` and
+  `format_beyond_purity_narrative()` test whether a signature predicts response
+  beyond estimated purity (`delta_auc_purity`, `purity_confounding_status`).
+  Purity is estimated with error, so residual confounding is not excluded; see
+  the function's help page.
+* `correlate_reference_axes(include_purity = TRUE)` adds a `Tumor_Purity` axis
+  and `run_benchmark(compute_purity = TRUE)` fills new `purity_*` columns
+  (present but `NA` by default). Existing values are unchanged.
+* Verdict cards gain `beyond_purity_status` / `beyond_purity_detail`; new alerts
+  `BP-PURITY-CONFOUNDED` and `BP-LOW-PURITY-COVERAGE`; the publication bundle
+  gains two beyond-purity tables and a figure. Evidence tiers are unchanged.
+* Interpretation rules version 1.4.0 (added `beyond_purity`), which changes the
+  rules MD5 and therefore `reproducibility_hash`.
 * **Label-permutation null:** `null_permutation_test()` and
   `run_benchmark(compute_null = TRUE)` now report a self-contained null
   (signature fixed, response labels permuted) next to the existing random-gene

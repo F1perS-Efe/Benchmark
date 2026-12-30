@@ -185,6 +185,39 @@ chosen to retain full coverage for the built-in signatures and controls.
 
 ---
 
+## Package 2 -- Tumor purity as a confounder (IMPLEMENTED, 2026-12-30)
+
+The original audit did not cover purity. Immune signatures correlate negatively
+with it, so an AUC can reflect tumor content. Added `estimate_tumor_purity()`,
+`test_beyond_purity()` and a `Tumor_Purity` reference axis.
+
+Checks behind the design, on the 7 cached full cohorts and 4 demo cohorts:
+
+- The ESTIMATE score scales with the number of ranked genes. Without the
+  10391-gene common universe the cosine purity falls to -0.61; with it, values
+  lie in 0.19-0.99. Scores match the reference implementation to 5e-12.
+- A value in [0, 1] is not evidence of validity: the demo subsets give 0.76-0.86
+  from 6-16% coverage of the stromal or immune set. They now return `NA`.
+- Median signature-purity Spearman correlation across cohorts is -0.70 to -0.80
+  for the built-in immune signatures.
+
+Open limitations:
+
+1. **Residual confounding.** The test is calibrated for measured purity only.
+   Simulated false-positive rate (n = 100, response driven by true purity): 2%
+   when purity is measured exactly, 24% at reliability 0.80, 66% at 0.54. An
+   errors-in-variables sensitivity analysis or DNA-based purity would address it.
+2. **Suppression.** In `imvigor210_2018` and `gide_2019` immune-signature
+   coefficients grow after adjustment although purity alone is uninformative,
+   because estimated purity is minus (stromal + immune). The result is partly an
+   immune-versus-stromal contrast. This is disclosed in the narrative and report.
+3. `R/report_model.R` reads `summary$adds_independent_value` for the
+   beyond-*infiltration* card, but that column does not exist, so the fallback
+   uses `min_lrt_p_adj_bh < 0.05` alone and ignores effect direction and
+   delta-AUC. Not changed here.
+
+---
+
 ## Not defects
 
 `R CMD check`-relevant structure, cohort cache integrity (including mocked

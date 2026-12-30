@@ -256,6 +256,7 @@ if (is.data.frame(cards) && nrow(cards) > 0L) {
     Null = if ("null_status" %in% names(cards)) cards$null_status else rep(.em, nrow(cards)),
     NegCtrl = if ("negctrl_status" %in% names(cards)) cards$negctrl_status else rep(.em, nrow(cards)),
     `Beyond infiltration` = if ("beyond_inf_status" %in% names(cards)) cards$beyond_inf_status else rep(.em, nrow(cards)),
+    `Beyond purity` = if ("beyond_purity_status" %in% names(cards)) cards$beyond_purity_status else rep(.em, nrow(cards)),
     `SD sensitivity` = if ("sd_status" %in% names(cards)) cards$sd_status else rep(.em, nrow(cards)),
     Priority = cards$priority_tier,
     Rule = cards$rule_id,
@@ -264,7 +265,7 @@ if (is.data.frame(cards) && nrow(cards) > 0L) {
   )
   .kable_wrap(
     card_df,
-    align = c("l", "l", "l", "l", "r", "r", "r", "l", "l", "l", "l", "l", "l"),
+    align = c("l", "l", "l", "l", "r", "r", "r", "l", "l", "l", "l", "l", "l", "l"),
     note_wrap = TRUE
   )
   cat("<div class='sb-takeaway'><strong>How to read this:</strong> Verdict is the plain-language call (Strong / Moderate / Weak (insufficient evidence; not evidence of no effect) / Unevaluable). Null and NegCtrl columns summarize negative-control checks; Beyond infiltration and SD sensitivity flag biological specificity and spectrum bias. Progressive disclosure details remain in Tier 2-3.</div>\n")
@@ -480,6 +481,55 @@ if (has_bi || (is.list(bi_obj) && is.data.frame(bi_obj$skipped_cohorts) && nrow(
       stringsAsFactors = FALSE
     )
     .kable_wrap(pc_df, note_wrap = TRUE)
+  }
+}
+```
+
+```{r beyond-purity-section, results='asis'}
+bp_obj <- if (!is.null(model)) model$tier2$beyond_purity else NULL
+if (is.list(bp_obj) && is.data.frame(bp_obj$summary) && nrow(bp_obj$summary) > 0L) {
+  cat("\n\n## Beyond Tumor Purity (Confounder-Adjusted Test)\n\n")
+  cat(paste0(
+    "<div class='sb-takeaway'><strong>What this tests:</strong> Whether a signature predicts response beyond relative tumor purity ",
+    "estimated from the same RNA (ESTIMATE; <code>response ~ sig_z + purity_z</code> vs <code>response ~ purity_z</code>). ",
+    "<strong>Purity AUC</strong> is purity alone: above 0.5 means responders are relatively purer, below 0.5 relatively less pure. ",
+    "<strong>Limits:</strong> estimated purity contains measurement error, so a positive result does not exclude confounding by true ",
+    "tumor content; it also contains an immune score, so adjustment can remove genuine immune signal. ",
+    "If <strong>Beta adjusted</strong> is clearly larger than <strong>Beta alone</strong>, the model may be using an immune-versus-stromal contrast, ",
+    "because estimated purity is minus the stromal plus immune score. ",
+    "Delta-AUC intervals describe variability across CV splits, not sampling uncertainty.</div>\n\n"
+  ))
+  sk_bp <- bp_obj$skipped_cohorts
+  if (is.data.frame(sk_bp) && nrow(sk_bp) > 0L) {
+    cat("<div class='sb-notice'><strong>Not evaluated:</strong> ")
+    cat(paste(unique(paste0(sk_bp$cohort, ": ", sk_bp$reason)), collapse = "; "))
+    cat("</div>\n\n")
+  }
+  pc_bp <- bp_obj$per_cohort
+  if (is.data.frame(pc_bp) && nrow(pc_bp) > 0L) {
+    status_txt <- c(
+      independent_of_estimated_purity = "Independent of estimated purity",
+      consistent_with_purity_confounding = "CONSISTENT WITH PURITY CONFOUNDING",
+      no_unadjusted_signal = "No unadjusted signal",
+      inconclusive = "Inconclusive"
+    )
+    .kable_wrap(data.frame(
+      Signature = as.character(pc_bp$signature),
+      Cohort = as.character(pc_bp$cohort),
+      n = as.integer(pc_bp$n),
+      `Purity AUC (95% CI)` = .fmt_auc_ci(pc_bp$purity_auc, pc_bp$purity_auc_ci_low, pc_bp$purity_auc_ci_high),
+      `r with purity` = .fmt3(pc_bp$r_with_purity),
+      VIF = .fmt3(pc_bp$vif),
+      `CV Delta-AUC (CV-split interval)` = .fmt_auc_ci(pc_bp$delta_auc_purity, pc_bp$delta_auc_ci_low, pc_bp$delta_auc_ci_high),
+      `Beta alone` = .fmt3(pc_bp$beta_unadjusted),
+      `Beta adjusted` = .fmt3(pc_bp$beta_adjusted),
+      `BH-Adjusted LRT FDR` = .fmt_p(pc_bp$lrt_p_adj_bh),
+      `Genes shared with ESTIMATE` = as.integer(pc_bp$n_sig_genes_in_purity_sets),
+      Interpretation = unname(status_txt[pc_bp$purity_confounding_status]),
+      `Diagnostic Status` = .translate_status(pc_bp$analysis_status),
+      check.names = FALSE,
+      stringsAsFactors = FALSE
+    ), note_wrap = TRUE)
   }
 }
 ```

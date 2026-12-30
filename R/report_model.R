@@ -58,6 +58,9 @@ load_interpretation_rules <- function(rules_path = NULL) {
 #' @param rules_path Optional path to a custom `interpretation_rules.yml`.
 #' @param datasets Optional named dataset list used only for gene-background
 #'   alerts when `results` lacks `cohort_n_genes` / `cohort_is_subset`.
+#' @param beyond_purity Optional `test_beyond_purity()` output (single result or
+#'   named list per signature). Informs the `beyond_purity_*` card fields and
+#'   alerts; evidence tiers are not affected.
 #'
 #' @return Named list with `tier1` (executive summary, best signature, decision
 #'   cards, deterministic alerts, plain-language `run_narrative`), `tier2`
@@ -75,7 +78,8 @@ build_report_model <- function(results,
                                beyond_inf = NULL,
                                sd_sens = NULL,
                                rules_path = NULL,
-                               datasets = NULL) {
+                               datasets = NULL,
+                               beyond_purity = NULL) {
   if (!is.data.frame(results)) {
     stop("`results` must be a data.frame.", call. = FALSE)
   }
@@ -128,6 +132,7 @@ build_report_model <- function(results,
   }
 
   bi_norm <- .normalize_beyond_inf_for_report(beyond_inf)
+  bp_norm <- .normalize_beyond_inf_for_report(beyond_purity)
   cards <- .build_signature_cards(summary_tbl, rules)
   cards <- .enrich_signature_cards(
     cards = cards,
@@ -139,6 +144,7 @@ build_report_model <- function(results,
     active_method = active_method,
     pooled_unstratified = pooled_unstratified
   )
+  cards <- .add_beyond_purity_to_cards(cards, bp_norm, rules)
   best_sig <- .pick_best_signature(cards, rules = rules)
   gene_bg <- .summarize_gene_background(results = results, datasets = datasets)
   alerts <- .evaluate_report_alerts(
@@ -152,6 +158,7 @@ build_report_model <- function(results,
     gene_background = gene_bg,
     signature_cards = cards
   )
+  alerts <- rbind(alerts, .beyond_purity_alerts(bp_norm, rules))
   skip_summary <- summarize_skip_reasons(results)
 
   params_for_narrative <- params_list
@@ -221,6 +228,7 @@ build_report_model <- function(results,
       endpoint_strata = ep_strata,
       ref_axes = ref_axes,
       beyond_infiltration = bi_norm,
+      beyond_purity = bp_norm,
       survival = surv_res,
       sd_sensitivity = sd_sens
     ),
@@ -273,6 +281,8 @@ build_report_model <- function(results,
     negctrl_detail = character(),
     beyond_inf_status = character(),
     beyond_inf_detail = character(),
+    beyond_purity_status = character(),
+    beyond_purity_detail = character(),
     sd_sensitive = logical(),
     sd_status = character(),
     sd_detail = character(),
@@ -417,6 +427,8 @@ build_report_model <- function(results,
       negctrl_detail = NA_character_,
       beyond_inf_status = NA_character_,
       beyond_inf_detail = NA_character_,
+      beyond_purity_status = NA_character_,
+      beyond_purity_detail = NA_character_,
       sd_sensitive = NA,
       sd_status = NA_character_,
       sd_detail = NA_character_,
