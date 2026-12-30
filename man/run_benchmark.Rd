@@ -22,7 +22,9 @@ run_benchmark(
   compute_null = FALSE,
   n_perm = 1000L,
   seed = 42L,
-  match_expression = FALSE
+  match_expression = FALSE,
+  compute_purity = FALSE,
+  progress = NULL
 )
 }
 \arguments{
@@ -57,7 +59,8 @@ run_benchmark(
 
 \item{n_boot}{PR-AUC bootstrap tekrari. Varsayilan 1000; hizli onizleme icin dusurulebilir.}
 
-\item{compute_null}{Null permutasyon testi. Varsayilan FALSE.}
+\item{compute_null}{Null permutasyon testi (competitive random-gene null and
+self-contained label-permutation null). Varsayilan FALSE.}
 
 \item{n_perm}{Null permutasyon sayisi. Varsayilan 1000.}
 
@@ -65,6 +68,13 @@ run_benchmark(
 
 \item{match_expression}{Null icin ifade-ve-dispersiyon (2D ortalama x SD)
 eslesmeli ornekleme.}
+
+\item{compute_purity}{Estimate tumor purity per cohort and add the purity
+columns below. Default \code{FALSE} (columns are present but \code{NA}).}
+
+\item{progress}{Optional \verb{function(done, total, dataset, signature)} called
+before each cohort x signature block, for progress display only. It runs
+with the RNG state preserved and cannot change the results.}
 }
 \value{
 \code{data.frame} sonuc tablosu:
@@ -75,6 +85,19 @@ eslesmeli ornekleme.}
 \item Null permutasyon ve FDR aileleri: \code{null_p} (ham), \code{null_p_adj_bh}
 (yontem-ici BH), \code{null_p_adj_bh_global} (tum yontem x imza x kohort
 ailesinde global BH), \code{background_type}, \code{universe_size}
+\item Label-permutation null: \code{null_p_label} (raw), \code{null_p_label_adj_bh},
+\code{null_p_label_adj_bh_global} (same two BH families) and
+\code{null_concordance} (\code{"both_significant"}, \code{"neither_significant"},
+\code{"competitive_only"}, \code{"label_only"}; raw p at 0.05)
+\item Co-expression diagnostics: \code{rho_bar_obs}, \code{rho_bar_null_mean}. See
+\code{\link[=null_permutation_test]{null_permutation_test()}} for definitions and limitations.
+\item Tumor purity (cohort level, repeated on each row): \code{purity_auc},
+\code{purity_auc_ci_low}, \code{purity_auc_ci_high} (purity alone; above 0.5 means
+responders are relatively purer), \code{purity_stromal_coverage_pct},
+\code{purity_immune_coverage_pct}, \code{purity_status}; and per signature
+\code{purity_cor}, the Spearman correlation of the raw score with purity. See
+\code{\link[=estimate_tumor_purity]{estimate_tumor_purity()}} and, for the adjusted test,
+\code{\link[=test_beyond_purity]{test_beyond_purity()}}.
 \item Kapsama ve metaveri: \code{coverage_pct}, \code{coverage_status}, \code{low_coverage},
 \code{n_alias_rescued}, \code{signed}, \code{treatment}, \code{endpoint_type},
 \code{cancer_type}, \code{normalization}, \code{power_auc70}, \code{independent},

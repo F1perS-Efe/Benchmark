@@ -13,7 +13,7 @@ format_signature_context_lines(
 \arguments{
 \item{signature_names}{Character vector of built-in signature IDs.}
 
-\item{include_controls}{Whether to search negative-control definitions too.}
+\item{include_controls}{Whether to search control definitions too.}
 
 \item{max_limitation_chars}{Truncate long limitation strings for UI calm.}
 }

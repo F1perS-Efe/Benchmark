@@ -13,7 +13,9 @@ export_report(
   surv_res = NULL,
   report_model = NULL,
   manifest = NULL,
-  beyond_inf = NULL
+  beyond_inf = NULL,
+  beyond_purity = NULL,
+  threshold_transfer = NULL
 )
 }
 \arguments{
@@ -40,6 +42,13 @@ verilmisse ve kohortlarda sagkalim sutunlari varsa otomatik hesaplanir.}
 
 \item{beyond_inf}{Opsiyonel \code{test_beyond_infiltration()} ciktisi (veya imza
 bazli liste).}
+
+\item{beyond_purity}{Optional \code{test_beyond_purity()} output (single result or
+named list per signature). Computed from \code{params_list} when \code{NULL}.}
+
+\item{threshold_transfer}{Optional \code{\link[=cross_cohort_transfer]{cross_cohort_transfer()}} result. Computed
+with \code{method = "mean"} from \code{params_list} (datasets and signatures) when
+\code{NULL} and \code{report_model} does not contain one.}
 }
 \value{
 \code{output_file} yolu (gorunmez).

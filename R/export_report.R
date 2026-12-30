@@ -18,6 +18,11 @@
 #'   verilmisse ve kohortlarda sagkalim sutunlari varsa otomatik hesaplanir.
 #' @param beyond_inf Opsiyonel `test_beyond_infiltration()` ciktisi (veya imza
 #'   bazli liste).
+#' @param beyond_purity Optional `test_beyond_purity()` output (single result or
+#'   named list per signature). Computed from `params_list` when `NULL`.
+#' @param threshold_transfer Optional [cross_cohort_transfer()] result. Computed
+#'   with `method = "mean"` from `params_list` (datasets and signatures) when
+#'   `NULL` and `report_model` does not contain one.
 #' @param report_model Optional pre-built [build_report_model()] object.
 #' @param manifest Optional pre-built [build_reproducibility_manifest()] object.
 #'
@@ -31,7 +36,9 @@ export_report <- function(results,
                           surv_res = NULL,
                           report_model = NULL,
                           manifest = NULL,
-                          beyond_inf = NULL) {
+                          beyond_inf = NULL,
+                          beyond_purity = NULL,
+                          threshold_transfer = NULL) {
   if (!requireNamespace("rmarkdown", quietly = TRUE)) {
     stop(
       "Install 'rmarkdown' to render HTML reports: install.packages(\"rmarkdown\")",
@@ -128,11 +135,20 @@ export_report <- function(results,
     params_list$bio_context
   } else if (!is.null(params_list$datasets) && !is.null(params_list$signatures)) {
     tryCatch(
-      correlate_reference_axes(
-        datasets = params_list$datasets,
-        signatures = params_list$signatures,
-        method = params_list$heatmap_method,
-        sd_handling = if (!is.null(params_list$sd_handling)) params_list$sd_handling else "exclude"
+      # Missing purity is shown in the report itself (BP-LOW-PURITY-COVERAGE)
+      withCallingHandlers(
+        correlate_reference_axes(
+          datasets = params_list$datasets,
+          signatures = params_list$signatures,
+          method = params_list$heatmap_method,
+          sd_handling = if (!is.null(params_list$sd_handling)) params_list$sd_handling else "exclude",
+          include_purity = TRUE
+        ),
+        warning = function(w) {
+          if (startsWith(conditionMessage(w), "Tumor_Purity axis unavailable")) {
+            invokeRestart("muffleWarning")
+          }
+        }
       ),
       error = function(e) NULL
     )
@@ -181,6 +197,24 @@ export_report <- function(results,
     )
   }
 
+  if (is.null(beyond_purity)) {
+    beyond_purity <- if (!is.null(report_model)) {
+      report_model$tier2$beyond_purity
+    } else if (!is.null(params_list$beyond_purity)) {
+      params_list$beyond_purity
+    } else {
+      .beyond_purity_for_report(params_list, params_list$heatmap_method)
+    }
+  }
+
+  if (is.null(threshold_transfer)) {
+    threshold_transfer <- if (!is.null(report_model$tier2$threshold_transfer)) {
+      report_model$tier2$threshold_transfer
+    } else {
+      .threshold_transfer_for_report(params_list)
+    }
+  }
+
   if (is.null(report_model)) {
     report_model <- build_report_model(
       results = results,
@@ -189,8 +223,12 @@ export_report <- function(results,
       params_list = params_list,
       ref_axes = ref_axes,
       surv_res = surv_res,
-      beyond_inf = beyond_inf
+      beyond_inf = beyond_inf,
+      beyond_purity = beyond_purity,
+      threshold_transfer = threshold_transfer
     )
+  } else {
+    report_model$tier2$threshold_transfer <- threshold_transfer
   }
 
   if (is.null(manifest)) {

@@ -1,4 +1,4 @@
-version: "1.3.0"
+version: "1.5.0"
 
 primary_method: "zscore"
 
@@ -85,6 +85,19 @@ negctrl_comparison:
   fail_template: "Pooled AUC is within {auc_margin} of NegCtrl reference (delta = {delta_auc}); treat biological specificity cautiously."
   missing_template: "No NegCtrl_* signatures were included in this run for comparison."
 
+posctrl_comparison:
+  above_label: "At or above positive controls"
+  below_label: "Below positive controls"
+  missing_label: "No PosCtrl in run"
+  above_template: "Pooled AUC is at or above the positive-control reference ({ref_auc}; delta = {delta_auc}). Positive controls are a reference point, not an upper bound."
+  below_template: "Pooled AUC is below the positive-control reference ({ref_auc}; delta = {delta_auc}). Uncertainty of the difference is not tested here."
+  missing_template: "No evaluable PosCtrl_* signature for comparison (extended catalog)."
+  no_signal_rule:
+    id: "POSCTRL-NO-SIGNAL"
+    severity: "info"
+    title: "Positive controls show no signal in some cohorts"
+    template: "All positive controls in the run have AUC below {threshold} in: {cohorts}. Near-chance results of other signatures in these cohorts are not evidence of absence."
+
 beyond_infiltration:
   pass_label: "Adds value beyond infiltration"
   fail_label: "No clear added value"
@@ -92,11 +105,37 @@ beyond_infiltration:
   unevaluable_label: "Beyond infiltration unevaluable"
   circularity_label: "Circularity with reference axis"
   pass_template: "Adjusted LRT suggests independent predictive value beyond the reference infiltration axis."
-  fail_template: "No BH-significant LRT support for value beyond infiltration."
-  exploratory_template: "Beyond-infiltration signal is exploratory (low EPV, collinearity, or unstable CV)."
+  fail_template: "No cohort met all criteria for value beyond infiltration (BH-adjusted LRT p < 0.05, positive adjusted effect and positive CV delta-AUC)."
+  exploratory_template: "Beyond-infiltration signal is exploratory: the cohort(s) meeting the significance, direction and delta-AUC criteria have low EPV or high collinearity."
   unevaluable_template: "Beyond-infiltration test was not available for this signature."
   circularity_template: "High gene overlap with a reference immune axis; correlation/beyond-infiltration claims are circular."
   stouffer_note: "Directional Stouffer Z signs each cohort from adjusted logistic beta (beta_adjusted), not from CV delta_auc; beta and delta_auc can disagree within a cohort."
+
+beyond_purity:
+  pass_label: "Adds value beyond estimated purity"
+  confounded_label: "Consistent with purity confounding"
+  mixed_label: "Mixed across cohorts"
+  exploratory_label: "Exploratory beyond-purity signal"
+  no_signal_label: "No unadjusted signal"
+  inconclusive_label: "Inconclusive after purity adjustment"
+  unevaluable_label: "Beyond purity unevaluable"
+  pass_template: "{n_independent} of {k} cohort(s) support value beyond RNA-estimated purity. Purity is measured with error, so residual confounding by true purity is not excluded."
+  confounded_template: "In {n_confounded} of {k} cohort(s) the signature is associated with response alone, but the effect largely disappears after adjusting for estimated purity."
+  mixed_template: "{n_independent} of {k} cohort(s) support value beyond estimated purity, while {n_confounded} are consistent with purity confounding."
+  exploratory_template: "Beyond-purity signal is exploratory (low EPV, collinearity, or partial ESTIMATE gene coverage)."
+  no_signal_template: "The signature alone was not associated with response in any of {k} cohort(s), so there is no signal for purity to explain."
+  inconclusive_template: "Neither independence from estimated purity nor purity confounding is supported in {k} cohort(s); this is not evidence of absence."
+  unevaluable_template: "Beyond-purity test was not available (not run, or insufficient ESTIMATE stromal/immune gene coverage)."
+  confounded_rule:
+    id: "BP-PURITY-CONFOUNDED"
+    severity: "warning"
+    title: "Signature performance may reflect tumor purity"
+    template: "The association with response is present alone but largely disappears after adjusting for estimated tumor purity in: {pairs}. Do not present these AUCs as purity-independent biology."
+  coverage_rule:
+    id: "BP-LOW-PURITY-COVERAGE"
+    severity: "info"
+    title: "Tumor purity not reliably estimable in some cohorts"
+    template: "Too few ESTIMATE stromal/immune genes in: {cohorts}. Purity confounding was not assessed or is exploratory there; use full-transcriptome cohorts (fetch_all_cohorts())."
 
 myeloid_bulk_caveat:
   rule:
@@ -181,5 +220,6 @@ glossary:
   LOO_delta_AUC: "Leave-one-out delta-AUC: full signature AUC minus AUC after dropping one gene; positive values mark driver genes."
   null_p_adj_bh: "Benjamini-Hochberg FDR for the random-gene null permutation p-value within scoring method."
   gene_background: "Transcriptome completeness contract: narrow/demo if n_genes < 10000 (or is_subset); full protein-coding transcriptome if n_genes >= 15000; intermediate otherwise. Null background_type uses the same thresholds."
-  Stouffer_Z: "Sample-size weighted directional Stouffer combination of cohort LRT effects using raw (unadjusted) lrt_p; cohort sign comes from beta_adjusted (not CV delta_auc). combined_lrt_p is an unadjusted synthesis—use n_independent / lrt_p_adj_bh for Tier-1 claims."
+  Tumor_Purity: "Relative tumor purity estimated from RNA (negative ESTIMATE score; higher = purer). It is not a tumor-cell fraction, and it contains an immune score, so immune signatures usually correlate negatively with it."
+  Stouffer_Z: "Sample-size weighted directional Stouffer combination of cohort LRT effects using raw (unadjusted) lrt_p; cohort sign comes from beta_adjusted (not CV delta_auc). combined_lrt_p is an unadjusted synthesis--use n_independent / lrt_p_adj_bh for Tier-1 claims."
   weights_as_published: "Continuous signature weights match the published linear predictor only for method=mean on log2 expression and only when all genes of the weighted signature are found (FALSE if any gene is missing, e.g. CCL5); zscore/rank/ss_rank reuse magnitudes after transforms."

@@ -199,6 +199,13 @@ collapse_duplicate_genes <- function(expr, rule = c("max_mean")) {
                             apply_log2 = TRUE,
                             sd_handling = "exclude",
                             filter_response = TRUE) {
+  .cohort_cached(
+    "prepared", list(dataset, name, apply_log2, sd_handling, filter_response),
+    .prepare_cohort_run(dataset, name, apply_log2, sd_handling, filter_response)
+  )
+}
+
+.prepare_cohort_run <- function(dataset, name, apply_log2, sd_handling, filter_response) {
   ds <- validate_dataset(dataset, name = name)
   expr <- if (is.matrix(ds$expr)) ds$expr else as.matrix(ds$expr)
   is_mouse <- !is.null(ds$info$species) &&

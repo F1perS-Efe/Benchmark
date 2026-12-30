@@ -135,7 +135,7 @@
 #' @param cutoff Grouping rule for Kaplan-Meier / log-rank. Currently only
 #'   `"median"` is supported.
 #' @param orient_direction `"higher_better"` keeps the scaled score;
-#'   `"lower_better"` negates it before Cox PH only. Kaplan–Meier High/Low
+#'   `"lower_better"` negates it before Cox PH only. Kaplan-Meier High/Low
 #'   strata and `median_surv_high` / `median_surv_low` always use the **raw**
 #'   (unflipped) score so labels mean high vs low expression, not oriented
 #'   prognosis.

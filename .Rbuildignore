@@ -21,3 +21,5 @@
 ^sigbenchr_demo_report\.html$
 ^tmp_check
 ^\.Rprofile$
+^AUDIT\.md$
+^CLAUDE\.md$

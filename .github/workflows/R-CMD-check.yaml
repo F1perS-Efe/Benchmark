@@ -46,3 +46,36 @@ jobs:
         with:
           args: 'c("--no-manual", "--as-cran")'
           error-on: '"warning"'
+
+  c-locale-tests:
+    runs-on: ubuntu-latest
+    name: testthat (LC_ALL=C)
+    # Guards encoding portability: non-ASCII bytes in shipped YAML break
+    # yaml::read_yaml() under a non-UTF-8 locale, sometimes silently
+    # (empty parse or truncated scalar). The UTF-8 job above cannot see this.
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+      RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"
+      LANG: C
+      LC_ALL: C
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::testthat, any::devtools
+          needs: check
+          cache-version: 2
+
+      - name: Run testthat under the C locale
+        run: |
+          Rscript -e 'print(Sys.getlocale("LC_CTYPE"))'
+          Rscript -e 'devtools::test(stop_on_failure = TRUE)'
+        shell: bash

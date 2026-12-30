@@ -23,6 +23,30 @@
 #' Surekli agirlikli (`weights`) imzalar icin her rastgele cekilis ayni pozitif ve
 #' negatif katsayi buyukluk dagilimiyla (`w_up`, `w_dn`) agirliklandirilir.
 #'
+#' @section Competitive and self-contained nulls:
+#' Two one-sided empirical p-values with the same direction and `n_perm` are
+#' returned. They answer different questions (Goeman and Buhlmann 2007):
+#' - `null_p` (competitive): is this gene set special among random gene sets?
+#'   Its reference draws treat genes as the sampling unit. When background genes
+#'   share co-expression, the null AUC distribution is too narrow and Type-I
+#'   error can exceed the nominal level.
+#' - `null_p_label` (self-contained): is the fixed signature score associated
+#'   with response at all? Response labels are permuted with class sizes held
+#'   constant, so gene-gene correlation does not affect its calibration. It
+#'   assumes exchangeable samples and does not adjust for confounders such as
+#'   tumor purity, batch or treatment.
+#'
+#' `null_concordance` compares both raw p-values at 0.05. It is `NA` when either
+#' p-value is missing or when too few permutations were run to reach 0.05.
+#'
+#' @section Inter-gene correlation (rho-bar):
+#' `rho_bar_obs` and `rho_bar_null` are mean pairwise Pearson correlations of
+#' the expression values over samples with a known response. For signed
+#' signatures, down-arm genes are multiplied by -1 first, matching how they
+#' enter the score. Correlation is not adjusted for response, so a strong true
+#' signal also raises it. A gap between observed and null values is a
+#' diagnostic, not a correction: draws are not matched on rho-bar.
+#'
 #' @param mat Gen x ornek ifade matrisi (hazirlanmis).
 #' @param response 0/1 yanit (ornek sirasi `colnames(mat)` ile hizali veya isimli).
 #' @param n_genes Cekilecek rastgele up / tek yonlu gen sayisi (kapsama sonrasi).
@@ -50,7 +74,19 @@
 #'
 #' @return Liste: `obs_auc`, `null_aucs`, `null_p`, `n_perm`, `n_genes`,
 #'   `n_genes_effective`, `pool_size`, `universe_size`, `partial_background`,
-#'   `background_type`, `seed`.
+#'   `background_type`, `match_failed`, `seed`; label permutation:
+#'   `null_p_label`, `null_aucs_label`, `null_concordance`
+#'   (`"both_significant"`, `"neither_significant"`, `"competitive_only"`,
+#'   `"label_only"` or `NA`); co-expression: `rho_bar_obs`, `rho_bar_null`
+#'   (one value per scored draw), `rho_bar_null_mean`. If the gene pool is too
+#'   small, competitive fields are `NA` but label-permutation fields are still
+#'   computed.
+#' @references
+#' Goeman JJ, Buhlmann P (2007). Analyzing gene expression data in terms of
+#' gene sets: methodological issues. Bioinformatics 23(8):980-987.
+#'
+#' Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting for
+#' inter-gene correlation. Nucleic Acids Research 40(17):e133.
 #' @export
 null_permutation_test <- function(mat,
                                   response,
@@ -67,8 +103,117 @@ null_permutation_test <- function(mat,
                                   n_genes_down = 0L,
                                   signature_genes_down = NULL,
                                   weights = NULL) {
-  method <- match.arg(method)
-  direction <- match.arg(direction)
+  .null_permutation_run(
+    mat = mat, response = response, n_genes = n_genes, exclude_genes = exclude_genes,
+    method = match.arg(method), direction = match.arg(direction), n_perm = n_perm,
+    seed = seed, match_expression = match_expression, signature_genes = signature_genes,
+    observed_scores = observed_scores, min_genes = min_genes, n_genes_down = n_genes_down,
+    signature_genes_down = signature_genes_down, weights = weights
+  )
+}
+
+#' Row statistics and transformed matrices of one cohort for the null models
+#'
+#' Everything here depends on the expression matrix and the response only, so
+#' `run_benchmark()` shares one context between all signatures and methods of a
+#' cohort. Matrices are built on first use and carry no dimnames.
+#'
+#' @param context Environment; empty on first use.
+#' @noRd
+.null_context_fill <- function(context, mat, response) {
+  if (!is.null(context$row_n)) {
+    return(invisible(context))
+  }
+  context$rows_up <- toupper(rownames(mat))
+  # P1-1: vektorlestirilmis satir SD (apply yerine)
+  context$row_n <- rowSums(is.finite(mat))
+  context$row_mean <- rowMeans(mat, na.rm = TRUE)
+  context$row_sd <- sqrt(
+    rowSums((mat - context$row_mean)^2, na.rm = TRUE) / pmax(context$row_n - 1L, 1L)
+  )
+  context$known <- which(!is.na(response))
+  invisible(context)
+}
+
+.null_context_scores <- function(context, mat, method) {
+  slot <- paste0("scores_", method)
+  if (is.null(context[[slot]])) {
+    out <- if (method == "zscore") {
+      z <- (mat - context$row_mean) / context$row_sd
+      z[!is.finite(z)] <- NA_real_
+      z
+    } else if (method == "rank") {
+      .rank_scaled_matrix(mat)
+    } else {
+      mat
+    }
+    attributes(out) <- list(dim = dim(mat))
+    context[[slot]] <- out
+  }
+  context[[slot]]
+}
+
+# Centered, unit-norm rows over samples with a known response, for rho-bar
+.null_context_unit <- function(context, mat) {
+  if (is.null(context$unit)) {
+    x <- mat[, context$known, drop = FALSE]
+    attributes(x) <- list(dim = dim(x))
+    complete <- rowSums(!is.finite(x)) == 0L
+    centered <- x - rowMeans(x)
+    norms <- sqrt(rowSums(centered^2))
+    context$unit <- centered / norms
+    context$unit_ok <- complete & is.finite(norms) & norms > 0
+  }
+  context$unit
+}
+
+#' Rank-sum AUC for many score vectors at once
+#'
+#' Same value as `auc_mw()` for every row: one `order()` over all rows, with
+#' average ranks for ties.
+#'
+#' @param scores Draw x sample matrix, already oriented.
+#' @param response 0/1 vector without missing values.
+#' @noRd
+.auc_mw_block <- function(scores, response) {
+  n_draw <- nrow(scores)
+  n <- ncol(scores)
+  pos <- response == 1L
+  n_pos <- sum(pos)
+  n_neg <- n - n_pos
+  complete <- rowSums(!is.finite(scores)) == 0L
+  if (n_draw == 0L || n_pos == 0L || n_neg == 0L || !all(complete)) {
+    out <- rep(NA_real_, n_draw)
+    if (any(complete) && !all(complete)) {
+      out[complete] <- .auc_mw_block(scores[complete, , drop = FALSE], response)
+    }
+    for (b in which(!complete)) {
+      out[b] <- auc_mw(scores[b, ], response)
+    }
+    return(out)
+  }
+  draw <- rep.int(seq_len(n_draw), n)
+  value <- as.vector(scores)
+  ord <- order(draw, value, method = "radix")
+  value <- value[ord]
+  draw <- draw[ord]
+  total <- length(value)
+  first <- which(c(TRUE, value[-1L] != value[-total] | draw[-1L] != draw[-total]))
+  len <- diff(c(first, total + 1L))
+  ranks <- numeric(total)
+  ranks[ord] <- rep.int(first + (len - 1) / 2, len) - (draw - 1) * n
+  dim(ranks) <- c(n_draw, n)
+  (rowSums(ranks[, pos, drop = FALSE]) - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+}
+
+#' Worker behind `null_permutation_test()`; `context` can be shared by calls
+#' that use the same `mat` and `response`.
+#' @noRd
+.null_permutation_run <- function(mat, response, n_genes, exclude_genes, method, direction,
+                                  n_perm, seed, match_expression, signature_genes,
+                                  observed_scores, min_genes, n_genes_down,
+                                  signature_genes_down, weights,
+                                  context = new.env(parent = emptyenv())) {
   if (!is.matrix(mat)) {
     mat <- as.matrix(mat)
   }
@@ -131,14 +276,11 @@ null_permutation_test <- function(mat,
     character(0)
   }
   exclude_up <- unique(toupper(c(excl_raw, excl_matched)))
-  rows_up <- toupper(rownames(mat))
-
-  # P1-1: vektorlestirilmis satir SD (apply yerine)
-  row_n <- rowSums(is.finite(mat))
-  row_mean <- rowMeans(mat, na.rm = TRUE)
-  row_sd <- sqrt(
-    rowSums((mat - row_mean)^2, na.rm = TRUE) / pmax(row_n - 1L, 1L)
-  )
+  .null_context_fill(context, mat, response)
+  rows_up <- context$rows_up
+  row_n <- context$row_n
+  row_mean <- context$row_mean
+  row_sd <- context$row_sd
   gene_ok <- row_n > 1L & is.finite(row_sd) & row_sd > 0
 
   # R2: zscore/rank sirasinda sifir-SD imza genleri dusuyorsa ayni efektif sayiyi cek
@@ -168,7 +310,66 @@ null_permutation_test <- function(mat,
   pool_genes <- rownames(mat)[pool_idx]
   pool_size <- length(pool_genes)
 
+  # Observed scores restricted to samples with a finite score and a known label
+  .align_observed <- function(scores) {
+    if (!is.null(names(scores))) {
+      common <- intersect(names(scores), colnames(mat))
+      s <- as.numeric(scores[common])
+      r <- response[match(common, colnames(mat))]
+    } else {
+      s <- as.numeric(scores)
+      r <- response
+    }
+    ok <- is.finite(s) & !is.na(r)
+    list(scores = orient_score(s[ok], direction = direction), response = r[ok])
+  }
+  .score_observed <- function() {
+    sig_use <- if (is.null(signature_genes)) exclude_genes else signature_genes
+    score_signature(
+      mat,
+      genes = if (is.null(signature_genes_down) && is.null(weights)) sig_use else NULL,
+      genes_up = if (!is.null(signature_genes_down) && is.null(weights)) sig_use else NULL,
+      genes_down = if (!is.null(signature_genes_down) && is.null(weights)) signature_genes_down else NULL,
+      weights = weights,
+      method = method,
+      min_genes = min_genes
+    )
+  }
+
+  rho_cols <- which(!is.na(response))
+  .found_rows <- function(genes) {
+    if (length(genes) == 0L) {
+      return(integer(0))
+    }
+    found <- tryCatch(match_genes(mat, genes, use_aliases = TRUE)$found, error = function(e) character(0))
+    hit <- match(found, rownames(mat))
+    hit[!is.na(hit)]
+  }
+  .rho_of_rows <- function(up, down) {
+    .mean_intergene_cor(
+      mat[c(up, down), rho_cols, drop = FALSE],
+      signs = rep(c(1, -1), c(length(up), length(down)))
+    )
+  }
+  rho_up <- if (n_genes > 0L) {
+    .found_rows(if (is.null(signature_genes)) exclude_genes else signature_genes)
+  } else {
+    integer(0)
+  }
+  rho_dn <- if (n_genes_down > 0L) .found_rows(signature_genes_down) else integer(0)
+  rho_bar_obs <- .rho_of_rows(rho_up, setdiff(rho_dn, rho_up))
+
   if (pool_size < need_genes) {
+    # The label null needs no gene pool, so it is still reported.
+    if (is.null(observed_scores)) {
+      observed_scores <- tryCatch(.score_observed()$scores, error = function(e) NULL)
+    }
+    label_res <- if (is.null(observed_scores)) {
+      list(null_p = NA_real_, null_aucs = numeric(0))
+    } else {
+      al <- .align_observed(observed_scores)
+      .label_permutation_null(al$scores, al$response, n_perm = n_perm, seed = seed)
+    }
     warning(
       "Null pool size (", pool_size, ") is below n_genes+n_genes_down (",
       need_genes, "); null permutation test skipped.",
@@ -185,22 +386,19 @@ null_permutation_test <- function(mat,
       universe_size = as.integer(universe_size),
       partial_background = partial_background,
       background_type = background_type,
-      seed = seed
+      seed = seed,
+      null_p_label = label_res$null_p,
+      null_aucs_label = label_res$null_aucs,
+      null_concordance = NA_character_,
+      rho_bar_obs = rho_bar_obs,
+      rho_bar_null = numeric(0),
+      rho_bar_null_mean = NA_real_
     ))
   }
 
   # Gozlenen AUC
   if (is.null(observed_scores)) {
-    sig_use <- if (is.null(signature_genes)) exclude_genes else signature_genes
-    scored <- score_signature(
-      mat,
-      genes = if (is.null(signature_genes_down) && is.null(weights)) sig_use else NULL,
-      genes_up = if (!is.null(signature_genes_down) && is.null(weights)) sig_use else NULL,
-      genes_down = if (!is.null(signature_genes_down) && is.null(weights)) signature_genes_down else NULL,
-      weights = weights,
-      method = method,
-      min_genes = min_genes
-    )
+    scored <- .score_observed()
     if (isTRUE(scored$skipped) || is.null(scored$scores)) {
       stop("Observed signature could not be scored: ", scored$skip_reason, call. = FALSE)
     }
@@ -240,19 +438,12 @@ null_permutation_test <- function(mat,
   }
 
   # Skor / yanit ortak ornekleri
-  if (!is.null(names(observed_scores))) {
-    common <- intersect(names(observed_scores), colnames(mat))
-    obs_scores <- as.numeric(observed_scores[common])
-    resp_use <- response[match(common, colnames(mat))]
-  } else {
-    obs_scores <- as.numeric(observed_scores)
-    resp_use <- response
-  }
-  ok <- is.finite(obs_scores) & !is.na(resp_use)
-  obs_scores <- obs_scores[ok]
-  resp_use <- resp_use[ok]
-  obs_oriented <- orient_score(obs_scores, direction = direction)
-  obs_auc <- auc_mw(obs_oriented, resp_use)
+  aligned <- .align_observed(observed_scores)
+  obs_auc <- auc_mw(aligned$scores, aligned$response)
+  label_res <- .label_permutation_null(
+    aligned$scores, aligned$response,
+    n_perm = n_perm, seed = seed
+  )
 
   # Faz 4.6: 2D (5 Ortalama Ifade Quantile x 3 Gen SD/Dispersiyon Tertile) eslestirme
   # Breaks use the null pool only (exclude signature genes) so observed genes
@@ -381,43 +572,25 @@ null_permutation_test <- function(mat,
     }
   }
 
-  # Havuz / sira matrisi donguden once
-  pool_mat <- mat[pool_idx, , drop = FALSE]
-  rownames(pool_mat) <- pool_genes
+  # Skor / sira matrisi donguden once (satirlar `mat` ile ayni)
   rank_mat <- NULL
   N_j <- NULL
+  score_mat <- NULL
   if (method == "ss_rank") {
-    rank_mat <- apply(mat, 2L, function(x) {
-      rank(x, ties.method = "average", na.last = "keep")
-    })
-    if (is.null(dim(rank_mat))) {
-      rank_mat <- matrix(rank_mat, nrow = nrow(mat), ncol = ncol(mat))
+    if (is.null(context$ss_rank)) {
+      ss_ranks <- apply(mat, 2L, function(x) {
+        rank(x, ties.method = "average", na.last = "keep")
+      })
+      context$ss_rank <- matrix(ss_ranks, nrow = nrow(mat), ncol = ncol(mat), dimnames = dimnames(mat))
+      context$ss_n <- colSums(!is.na(mat))
     }
-    rownames(rank_mat) <- rownames(mat)
-    colnames(rank_mat) <- colnames(mat)
-    N_j <- colSums(!is.na(mat))
-    score_mat <- NULL
-  } else if (method == "zscore") {
-    pm_n <- rowSums(is.finite(pool_mat))
-    pm_mean <- rowMeans(pool_mat, na.rm = TRUE)
-    pm_sd <- sqrt(
-      rowSums((pool_mat - pm_mean)^2, na.rm = TRUE) / pmax(pm_n - 1L, 1L)
-    )
-    score_mat <- (pool_mat - pm_mean) / pm_sd
-    score_mat[!is.finite(score_mat)] <- NA_real_
-  } else if (method == "rank") {
-    score_mat <- t(apply(pool_mat, 1L, function(x) {
-      m <- sum(!is.na(x))
-      if (m <= 1L) {
-        return(rep(NA_real_, length(x)))
-      }
-      r <- rank(x, ties.method = "average", na.last = "keep")
-      (r - 1) / (m - 1)
-    }))
-    colnames(score_mat) <- colnames(pool_mat)
-    rownames(score_mat) <- rownames(pool_mat)
+    rank_mat <- context$ss_rank
+    N_j <- context$ss_n
   } else {
-    score_mat <- pool_mat
+    score_mat <- .null_context_scores(context, mat, method)
+    if (method == "rank" && is.null(context$rank_rows)) {
+      context$rank_rows <- .rank_rows(mat)
+    }
   }
 
   .sample_matched_arm <- function(n_need, bins_2d, bins_mean, already_picked) {
@@ -495,7 +668,38 @@ null_permutation_test <- function(mat,
     picked[seq_len(n_need)]
   }
 
+  # Unmatched draws can work on positions in `pool_genes` instead of gene names.
+  # sample(x, k) is x[sample.int(length(x), k)], so the draws and the RNG stream
+  # are the same; only the repeated name lookup over the whole matrix is avoided.
+  # Duplicated gene names need the name-based path (a name maps to its first row).
+  use_index <- !isTRUE(match_up) && !isTRUE(match_down) &&
+    method != "ss_rank" && anyDuplicated(rownames(mat)) == 0L
+
+  .pick_null_index <- function() {
+    up <- if (n_genes_eff > 0L) sample.int(pool_size, n_genes_eff) else integer(0)
+    down <- integer(0)
+    if (n_genes_down_eff > 0L) {
+      # Same as seq_len(pool_size)[-up][draw], without building that vector
+      down <- sample.int(pool_size - length(up), n_genes_down_eff)
+      for (u in sort(up)) {
+        down <- down + (down >= u)
+      }
+    }
+    list(up = up, down = down)
+  }
+
+  # Rows of `mat` / `score_mat` for a draw given as pool positions or gene names
+  .score_rows <- function(genes) {
+    pool_idx[if (is.integer(genes)) genes else match(genes, pool_genes)]
+  }
+  .rho_rows <- function(genes) {
+    if (is.integer(genes)) pool_idx[genes] else match(genes, rownames(mat))
+  }
+
   .pick_null_genes <- function() {
+    if (use_index) {
+      return(.pick_null_index())
+    }
     if (n_genes_eff > 0L) {
       if (isTRUE(match_up) && !is.null(sig_bins_2d)) {
         picked_up <- .sample_matched_arm(n_genes_eff, sig_bins_2d, sig_bins_mean, character(0))
@@ -532,9 +736,14 @@ null_permutation_test <- function(mat,
     if (length(gene_names) == 0L) {
       return(NULL)
     }
-    row_idx <- match(gene_names, rownames(score_mat))
+    row_idx <- .score_rows(gene_names)
     if (anyNA(row_idx)) {
       return(NULL)
+    }
+    if (method == "rank") {
+      return(.stabilize_rank_scores(
+        .rank_mean_scores(context$rank_rows$ranks, context$rank_rows$n_obs, row_idx)
+      ))
     }
     sub <- score_mat[row_idx, , drop = FALSE]
     if (method == "median") {
@@ -548,27 +757,24 @@ null_permutation_test <- function(mat,
     out
   }
 
+  .null_weights <- function(n_up, n_down) {
+    c(
+      if (is.null(w_up_vec)) rep(1, n_up) else rep_len(abs(as.numeric(w_up_vec)), n_up),
+      if (is.null(w_dn_vec)) rep(-1, n_down) else -rep_len(abs(as.numeric(w_dn_vec)), n_down)
+    )
+  }
+
   .weighted_linear_scores <- function(genes_up_pick, genes_dn_pick) {
     all_pick <- c(genes_up_pick, genes_dn_pick)
     if (length(all_pick) == 0L) {
       return(NULL)
     }
-    row_idx <- match(all_pick, rownames(score_mat))
+    row_idx <- .score_rows(all_pick)
     if (anyNA(row_idx)) {
       return(NULL)
     }
     sub <- score_mat[row_idx, , drop = FALSE]
-    w_up_use <- if (length(genes_up_pick) > 0L && !is.null(w_up_vec)) {
-      rep_len(abs(as.numeric(w_up_vec)), length(genes_up_pick))
-    } else {
-      rep(1, length(genes_up_pick))
-    }
-    w_dn_use <- if (length(genes_dn_pick) > 0L && !is.null(w_dn_vec)) {
-      -rep_len(abs(as.numeric(w_dn_vec)), length(genes_dn_pick))
-    } else {
-      rep(-1, length(genes_dn_pick))
-    }
-    w <- c(w_up_use, w_dn_use)
+    w <- .null_weights(length(genes_up_pick), length(genes_dn_pick))
     total_abs_w <- sum(abs(w))
 
     if (method == "median") {
@@ -586,7 +792,6 @@ null_permutation_test <- function(mat,
         idx <- which(csum >= 0.5)[1]
         vals[idx] * total_abs_w
       })
-      names(out) <- colnames(score_mat)
       return(out)
     }
 
@@ -599,7 +804,9 @@ null_permutation_test <- function(mat,
     scale_fac <- ifelse(denom > 0 & total_abs_w > 0, total_abs_w / denom, 1)
     out <- colSums(sub * w_mat) * scale_fac
     out[colSums(ok_mat) == 0L] <- NA_real_
-    names(out) <- colnames(score_mat)
+    if (method == "rank") {
+      out <- .stabilize_rank_scores(out)
+    }
     out
   }
 
@@ -635,7 +842,6 @@ null_permutation_test <- function(mat,
       } else {
         return(NULL)
       }
-      names(scores) <- colnames(mat)
       return(scores)
     }
 
@@ -654,37 +860,109 @@ null_permutation_test <- function(mat,
     } else {
       return(NULL)
     }
-    names(scores) <- colnames(score_mat)
     scores
   }
 
-  match_failed <- 0L
-  null_aucs <- withr::with_seed(seed, {
-    out <- numeric(n_perm)
-    for (b in seq_len(n_perm)) {
-      picked <- .pick_null_genes()
-      if (is.null(picked)) {
-        match_failed <<- match_failed + 1L
-        out[b] <- NA_real_
-        next
+  # All draws first (one RNG stream), then scoring in blocks. colMeans() and
+  # colSums() run on gene x draw x sample arrays, so every sum has the same order
+  # of terms as for a single draw and ties are kept exactly.
+  picks <- withr::with_seed(seed, lapply(seq_len(n_perm), function(b) .pick_null_genes()))
+  failed <- vapply(picks, is.null, logical(1))
+  match_failed <- sum(failed)
+  picks <- picks[!failed]
+
+  known <- context$known
+  y_known <- response[known]
+  block_ok <- method %in% c("mean", "zscore", "rank")
+  unit_mat <- .null_context_unit(context, mat)
+  unit_ok <- context$unit_ok
+  signs <- rep(c(1, -1), c(n_genes_eff, n_genes_down_eff))
+  .block_rows <- function(block, arm, rows_of) {
+    vapply(block, function(p) rows_of(p[[arm]]), integer(length(block[[1L]][[arm]])))
+  }
+  .both_arms <- function(block, rows_of) {
+    rbind(
+      matrix(.block_rows(block, "up", rows_of), ncol = length(block)),
+      matrix(.block_rows(block, "down", rows_of), ncol = length(block))
+    )
+  }
+  .block_array <- function(m, rows, n_draw) {
+    x <- m[as.vector(rows), , drop = FALSE]
+    dim(x) <- c(length(rows) / n_draw, n_draw, ncol(m))
+    x
+  }
+  .block_arm <- function(block, arm) {
+    if (length(block[[1L]][[arm]]) == 0L) {
+      return(NULL)
+    }
+    rows <- .block_rows(block, arm, .score_rows)
+    if (method == "rank") {
+      n_draw <- length(block)
+      out <- matrix(NA_real_, n_draw, ncol(mat))
+      for (b in seq_len(n_draw)) {
+        out[b, ] <- .stabilize_rank_scores(.rank_mean_scores(
+          context$rank_rows$ranks, context$rank_rows$n_obs, rows[, b]
+        ))
       }
-      scores <- .scores_from_pick(picked)
-      if (is.null(scores)) {
-        out[b] <- NA_real_
-        next
+      return(out)
+    }
+    colMeans(.block_array(score_mat, rows, length(block)), na.rm = TRUE)
+  }
+  .block_scores <- function(block) {
+    if (block_ok && !has_continuous_weights) {
+      up <- .block_arm(block, "up")
+      down <- .block_arm(block, "down")
+      return(if (is.null(down)) up else if (is.null(up)) -down else up - down)
+    }
+    if (block_ok) {
+      w <- .null_weights(n_genes_eff, n_genes_down_eff)
+      x <- .block_array(score_mat, .both_arms(block, .score_rows), length(block))
+      if (all(is.finite(x))) {
+        out <- colSums(x * w) * (sum(abs(w)) / colSums(matrix(abs(w))))
+        if (method == "rank") {
+          out <- .stabilize_rank_scores(out)
+        }
+        return(out)
       }
-      keep <- is.finite(scores) & !is.na(response)
-      if (sum(keep) < 2L) {
-        out[b] <- NA_real_
-        next
-      }
-      s_or <- orient_score(scores[keep], direction = direction)
-      out[b] <- auc_mw(s_or, response[keep])
+    }
+    out <- vapply(block, .scores_from_pick, numeric(ncol(mat)))
+    t(matrix(out, nrow = ncol(mat)))
+  }
+  .block_rho <- function(block) {
+    k <- length(signs)
+    if (k < 2L || length(known) < 3L) {
+      return(rep(NA_real_, length(block)))
+    }
+    rows <- .both_arms(block, .rho_rows)
+    ok <- colSums(!matrix(unit_ok[rows], nrow = k)) == 0L
+    out <- rep(NA_real_, length(block))
+    if (any(ok)) {
+      z <- .block_array(unit_mat, rows[, ok, drop = FALSE], sum(ok))
+      out[ok] <- (rowSums(colSums(z * signs)^2) - k) / (k * (k - 1))
+    }
+    for (b in which(!ok)) {
+      out[b] <- .rho_of_rows(.rho_rows(block[[b]]$up), .rho_rows(block[[b]]$down))
     }
     out
-  })
+  }
+
+  null_aucs <- rep(NA_real_, length(picks))
+  rho_bar_null <- rep(NA_real_, length(picks))
+  block_size <- max(1L, min(100L, as.integer(2e6 / (need_genes * ncol(mat)))))
+  for (start in seq.int(1L, by = block_size, length.out = ceiling(length(picks) / block_size))) {
+    idx <- start:min(length(picks), start + block_size - 1L)
+    block <- picks[idx]
+    scores <- .block_scores(block)[, known, drop = FALSE]
+    if (direction == ">") {
+      scores <- -scores
+    }
+    enough <- rowSums(is.finite(scores)) >= 2L
+    null_aucs[idx][enough] <- .auc_mw_block(scores[enough, , drop = FALSE], y_known)
+    rho_bar_null[idx][enough] <- .block_rho(block)[enough]
+  }
 
   null_aucs <- null_aucs[is.finite(null_aucs)]
+  rho_bar_null <- rho_bar_null[is.finite(rho_bar_null)]
   B <- length(null_aucs)
   if (B == 0L || !is.finite(obs_auc)) {
     null_p <- NA_real_
@@ -705,6 +983,97 @@ null_permutation_test <- function(mat,
     partial_background = partial_background,
     background_type = background_type,
     match_failed = as.integer(match_failed),
-    seed = seed
+    seed = seed,
+    null_p_label = label_res$null_p,
+    null_aucs_label = label_res$null_aucs,
+    null_concordance = .classify_null_concordance(
+      null_p, label_res$null_p,
+      n_perm = min(B, length(label_res$null_aucs))
+    ),
+    rho_bar_obs = rho_bar_obs,
+    rho_bar_null = rho_bar_null,
+    rho_bar_null_mean = if (length(rho_bar_null) > 0L) mean(rho_bar_null) else NA_real_
   )
+}
+
+#' Self-contained null: permute labels, keep the signature score fixed
+#'
+#' `scores` must already be oriented (higher = responder). Uses its own RNG
+#' stream so the competitive null draws are unaffected.
+#'
+#' @noRd
+.label_permutation_null <- function(scores, response, n_perm = 1000L, seed = 42L) {
+  empty <- list(null_p = NA_real_, null_aucs = numeric(0))
+  obs_auc <- auc_mw(scores, response)
+  n_perm <- as.integer(n_perm)
+  if (!is.finite(obs_auc) || is.na(n_perm) || n_perm < 1L) {
+    return(empty)
+  }
+  ranks <- rank(scores, ties.method = "average")
+  n_pos <- sum(response == 1L)
+  n_neg <- sum(response == 0L)
+  # Permuting labels with fixed class sizes = drawing which ranks are positive
+  r_pos <- withr::with_seed(
+    .cell_seed(seed, "label_permutation", "", ""),
+    vapply(seq_len(n_perm), function(b) {
+      sum(ranks[sample.int(length(ranks), n_pos)])
+    }, numeric(1))
+  )
+  null_aucs <- (r_pos - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+  list(
+    null_p = (sum(null_aucs >= obs_auc) + 1) / (n_perm + 1),
+    null_aucs = null_aucs
+  )
+}
+
+#' Mean pairwise Pearson correlation between genes (rows)
+#'
+#' Closed form for complete data: with unit-norm centered rows z_i,
+#' sum_{i != j} s_i s_j r_ij = ||sum_i s_i z_i||^2 - k.
+#' Constant genes are dropped; missing values use pairwise-complete `cor()`.
+#'
+#' @noRd
+.mean_intergene_cor <- function(x, signs = rep(1, nrow(x))) {
+  if (ncol(x) < 3L) {
+    return(NA_real_)
+  }
+  x[!is.finite(x)] <- NA_real_
+  centered <- x - rowMeans(x, na.rm = TRUE)
+  norms <- sqrt(rowSums(centered^2, na.rm = TRUE))
+  keep <- is.finite(norms) & norms > 0
+  k <- sum(keep)
+  if (k < 2L) {
+    return(NA_real_)
+  }
+  signs <- signs[keep]
+  if (anyNA(x[keep, , drop = FALSE])) {
+    r <- suppressWarnings(stats::cor(t(x[keep, , drop = FALSE]), use = "pairwise.complete.obs"))
+    r <- r * outer(signs, signs)
+    vals <- r[upper.tri(r)]
+    vals <- vals[is.finite(vals)]
+    return(if (length(vals) > 0L) mean(vals) else NA_real_)
+  }
+  z_sum <- colSums(centered[keep, , drop = FALSE] / norms[keep] * signs)
+  (sum(z_sum^2) - k) / (k * (k - 1))
+}
+
+#' Compare competitive and label-permutation raw p-values
+#'
+#' @noRd
+.classify_null_concordance <- function(p_competitive, p_label, n_perm = Inf, alpha = 0.05) {
+  tol <- 1e-12
+  if (!is.finite(p_competitive) || !is.finite(p_label) || 1 / (n_perm + 1) > alpha + tol) {
+    return(NA_character_)
+  }
+  comp <- p_competitive <= alpha + tol
+  lab <- p_label <= alpha + tol
+  if (comp && lab) {
+    "both_significant"
+  } else if (comp) {
+    "competitive_only"
+  } else if (lab) {
+    "label_only"
+  } else {
+    "neither_significant"
+  }
 }

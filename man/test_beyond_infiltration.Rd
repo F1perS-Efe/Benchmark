@@ -15,7 +15,7 @@ test_beyond_infiltration(
   apply_log2 = TRUE,
   min_genes = 2L,
   n_folds = 5L,
-  n_repeats = 5L,
+  n_repeats = 20L,
   seed = 42L
 )
 }
@@ -45,7 +45,11 @@ reference genes.}
 
 \item{n_folds}{Number of stratified CV folds for out-of-fold AUC. Default \code{5L}.}
 
-\item{n_repeats}{Number of repeated stratified CV splits. Default \code{5L}.}
+\item{n_repeats}{Number of repeated stratified CV splits. Default \code{20L}
+(was \code{5L} up to 0.5.2). With fewer than 20 valid repeats
+\code{delta_auc_ci_low} / \code{delta_auc_ci_high} are \code{NA} and the point estimate
+can change sign between seeds. The interval describes variability across
+CV splits, not sampling uncertainty of the cohort.}
 
 \item{seed}{RNG seed for CV fold splits (\code{withr::with_seed()}). Default \code{42L}.}
 }

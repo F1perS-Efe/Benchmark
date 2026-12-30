@@ -103,6 +103,18 @@ plot_reference_axes <- function(ref_axes, metric = "cor", method = NULL) {
     method_lab
   )
 
+  caption <- paste(
+    "Cell values are cohort-median Spearman correlations on SD-filtered samples.",
+    "Asterisk (*) marks circular gene overlap in any contributing cohort (Jaccard >= 0.50)."
+  )
+  has_purity <- .purity_axis_name %in% plot_df$reference_axis
+  if (has_purity) {
+    caption <- paste0(
+      caption,
+      "\nTumor_Purity: estimated from RNA (ESTIMATE), higher = purer.\nNegative purity correlations are expected for immune signatures."
+    )
+  }
+
   pal <- sigbenchr_palette()
   ggplot2::ggplot(
     plot_df,
@@ -136,10 +148,7 @@ plot_reference_axes <- function(ref_axes, metric = "cor", method = NULL) {
       subtitle = subtitle,
       x = "Reference axis",
       y = "Signature",
-      caption = paste(
-        "Cell values are cohort-median Spearman correlations on SD-filtered samples.",
-        "Asterisk (*) marks circular gene overlap in any contributing cohort (Jaccard >= 0.50)."
-      )
+      caption = caption
     ) +
     theme_sigbenchr(base_size = 12) +
     ggplot2::theme(

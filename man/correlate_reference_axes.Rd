@@ -13,7 +13,8 @@ correlate_reference_axes(
   sd_handling = "exclude",
   apply_log2 = TRUE,
   min_genes = 3L,
-  overlap_threshold = 0.5
+  overlap_threshold = 0.5,
+  include_purity = FALSE
 )
 }
 \arguments{
@@ -37,11 +38,21 @@ Default \code{"spearman"}.}
 
 \item{overlap_threshold}{Jaccard or overlap fraction threshold at or above
 which \code{overlap_flag} is set to \code{TRUE} (default \code{0.50}).}
+
+\item{include_purity}{Add a \code{Tumor_Purity} axis (\code{purity_score} from
+\code{\link[=estimate_tumor_purity]{estimate_tumor_purity()}}; higher = relatively purer). Immune signatures
+usually correlate negatively with it. Cohorts with insufficient ESTIMATE
+gene coverage get no purity row and a warning. Default \code{FALSE}. Purity rows
+form their own BH family, so other rows do not change.}
 }
 \value{
 \code{data.frame} with columns \code{cohort}, \code{signature}, \code{reference_axis},
 \code{method}, \code{cor}, \code{p_value}, \code{n_samples}, \code{normalization}, \code{jaccard_overlap},
-\code{overlap_flag}, \code{overlap_note}.
+\code{overlap_flag}, \code{overlap_note}. With \code{include_purity = TRUE} also
+\code{purity_auc} (purity alone predicting response; above 0.5 means responders
+are relatively purer) and \code{n_sig_genes_in_purity_sets}, both \code{NA} for the
+other axes. \code{overlap_flag} is always \code{FALSE} for the purity axis; shared
+genes are reported in \code{overlap_note} instead.
 }
 \description{
 Scores each user signature and each reference axis on the same SD-filtered

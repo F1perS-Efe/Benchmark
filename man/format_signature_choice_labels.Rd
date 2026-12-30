@@ -4,10 +4,13 @@
 \alias{format_signature_choice_labels}
 \title{Named built-in signature choices for Shiny labels}
 \usage{
-format_signature_choice_labels(include_controls = TRUE)
+format_signature_choice_labels(
+  include_controls = TRUE,
+  catalog = c("core", "extended")
+)
 }
 \arguments{
-\item{include_controls}{Passed to \code{\link[=get_builtin_signatures]{get_builtin_signatures()}}.}
+\item{include_controls, catalog}{Passed to \code{\link[=get_builtin_signatures]{get_builtin_signatures()}}.}
 }
 \value{
 Named character vector: names are display labels, values are

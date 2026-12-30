@@ -178,7 +178,7 @@ generate_r_code <- function(signature_name = "Cytokine-5",
   has_remote_ici <- any(dataset_names %in% remote_ici_names)
   all_demo <- length(dataset_names) > 0L && all(dataset_names %in% demo_ds_names)
 
-  # Remote registry cohorts have no bundled subset → always emit load_cohort().
+  # Remote registry cohorts have no bundled subset -> always emit load_cohort().
   use_full_loader <- all_ici && (isTRUE(prefer_full) || isTRUE(has_remote_ici))
   if (length(unknown_ds) > 0L) {
     data_obj <- NULL
@@ -191,10 +191,14 @@ generate_r_code <- function(signature_name = "Cytokine-5",
   }
 
   demo_sig_names <- c("Cytokine-5", "IFNG6", "Random3")
-  builtin_pool <- tryCatch(
-    get_builtin_signatures(include_controls = TRUE),
-    error = function(e) list()
-  )
+  core_pool <- get_builtin_signatures(include_controls = TRUE)
+  builtin_pool <- get_builtin_signatures(include_controls = TRUE, catalog = "extended")
+  # Core-only selections keep the original call text
+  builtin_call <- if (all(intersect(demo_names, names(builtin_pool)) %in% names(core_pool))) {
+    "builtin_sigs <- get_builtin_signatures(include_controls = TRUE)"
+  } else {
+    "builtin_sigs <- get_builtin_signatures(include_controls = TRUE, catalog = \"extended\")"
+  }
   all_known_sigs <- union(demo_sig_names, names(builtin_pool))
   unknown_sigs <- if (use_demo) setdiff(demo_names, all_known_sigs) else character(0)
   use_demo_only <- use_demo && all(demo_names %in% demo_sig_names)
@@ -280,13 +284,13 @@ generate_r_code <- function(signature_name = "Cytokine-5",
     } else if (use_builtin_only) {
       lines <- c(
         lines,
-        paste0("builtin_sigs <- get_builtin_signatures(include_controls = TRUE)"),
+        builtin_call,
         paste0("sigs <- builtin_sigs[", fmt_chr_vec(demo_names), "]")
       )
     } else {
       lines <- c(
         lines,
-        "builtin_sigs <- get_builtin_signatures(include_controls = TRUE)",
+        builtin_call,
         "extra_demo <- signatures_demo[setdiff(names(signatures_demo), names(builtin_sigs))]",
         "all_sigs <- c(builtin_sigs, extra_demo)",
         paste0("sigs <- all_sigs[", fmt_chr_vec(demo_names), "]")
@@ -366,7 +370,8 @@ generate_r_code <- function(signature_name = "Cytokine-5",
     paste0("  compute_null = ", fmt_logical(compute_null), ","),
     paste0("  n_perm = ", as.integer(n_perm), "L,"),
     paste0("  seed = ", as.integer(seed), "L,"),
-    paste0("  match_expression = ", fmt_logical(match_expression)),
+    paste0("  match_expression = ", fmt_logical(match_expression), ","),
+    "  compute_purity = TRUE",
     ")",
     active_line,
     "sm <- summarize_auc(res, method = active_method)",
@@ -392,13 +397,32 @@ generate_r_code <- function(signature_name = "Cytokine-5",
 
   lines <- c(
     lines,
-    "ref_axes <- correlate_reference_axes(ds, sigs, method = active_method)",
+    "ref_axes <- correlate_reference_axes(",
+    "  ds, sigs, method = active_method,",
+    paste0("  sd_handling = ", fmt_chr(sd_handling), ", include_purity = TRUE"),
+    ")",
+    "beyond_purity <- lapply(sigs, function(s) {",
+    "  test_beyond_purity(",
+    "    ds, s, method = active_method,",
+    paste0("    sd_handling = ", fmt_chr(sd_handling), ", direction = ", fmt_chr(direction)),
+    "  )",
+    "})",
+    "# Raw cutoff transfer needs absolute scores, so the method is always mean",
+    "threshold_transfer <- if (length(ds) >= 2L) {",
+    "  cross_cohort_transfer(",
+    "    ds, sigs, method = \"mean\",",
+    paste0("    sd_handling = ", fmt_chr(sd_handling), ", direction = ", fmt_chr(direction), ","),
+    paste0("    coverage_threshold = ", as.numeric(coverage_threshold), ", seed = ", as.integer(seed), "L"),
+    "  )",
+    "}",
     "model <- build_report_model(",
     "  results = res,",
     "  summary_tbl = sm,",
     "  params_list = list(heatmap_method = active_method),",
     "  ref_axes = ref_axes,",
-    "  sd_sens = sd_sens",
+    "  sd_sens = sd_sens,",
+    "  beyond_purity = beyond_purity,",
+    "  threshold_transfer = threshold_transfer",
     ")",
     "print(model$tier1$signature_cards)",
     "plot_auc_heatmap(res, method = active_method)"

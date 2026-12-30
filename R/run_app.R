@@ -31,5 +31,13 @@ run_app <- function(allow_upload = FALSE, ...) {
     add = TRUE
   )
   shiny::shinyOptions(sigbenchr_allow_upload = isTRUE(allow_upload))
-  shiny::runApp(app_dir, ...)
+  shiny::runApp(.load_app(app_dir), ...)
+}
+
+# Read app.R once. runApp(<directory>) reads the file again whenever it changes,
+# so updating the package or the source tree under a running app would combine
+# the new page with the old R code and disconnect every new session.
+.load_app <- function(app_dir) {
+  app_env <- new.env(parent = globalenv())
+  source(file.path(app_dir, "app.R"), local = app_env, chdir = TRUE, encoding = "UTF-8")$value
 }

@@ -1,3 +1,125 @@
+# SigBenchR (development version)
+
+* **Fix: platform-stable rank scores:** rank-method sample means are computed
+  from integer rank sums, so equal theoretical scores stay tied on macOS and
+  Linux. Weighted rank scores are rounded to 12 decimals to drop platform
+  accumulator noise. Competitive null p-values are unchanged; a few rank AUCs
+  move by one Mann-Whitney step where a tie was previously broken by rounding.
+
+* **Fix: gray page after an update under a running app:** `run_app()` now reads
+  the app once at launch. Before, replacing the package or editing `app.R` while
+  the app was open combined the new page with the old R code, and each new
+  session disconnected. A lost connection now shows an explanation.
+
+* **Fast core run and optional stress tests in the app:** "Run Benchmark" now
+  computes scores, ROC-AUC, PR-AUC, the heatmap and the summary cards only. The
+  null and co-expression test, the purity and infiltration adjustment and the
+  cutoff transfer are check boxes (off by default) and can also be started later
+  from their own tab without repeating the benchmark; results and
+  `reproducibility_hash` equal those of a single run with the test selected.
+  "Run All Stress Tests (Publication Mode)" runs everything with at least
+  1000 permutations, the PR-AUC bootstrap and the stable-disease policy check,
+  which were the previous app defaults. Tests that were not run are labelled
+  "Not run" and never shown as a pass. Exports still complete the infiltration,
+  purity and transfer analyses, but do not start the null test.
+* **Faster null models, identical results:** `null_permutation_test()` scores
+  its draws in blocks with an exact rank-sum AUC, and `run_benchmark()` shares
+  the cohort-level row statistics between signatures and methods. The app reuses
+  prepared cohorts, ESTIMATE purity and cohort fingerprints within a session,
+  keyed by data content. Package defaults and plain R calls are unchanged.
+
+* **Shiny app and HTML report redesign (presentation only):** the app opens on
+  a start page with cohorts grouped by cancer type, and the first results tab
+  and the top of the report answer five questions in plain language (cohorts,
+  signal, null models, confounding, cutoff transfer) with the tables one click
+  away. Cohorts are grouped by cancer type with treatment and gene-background
+  tags and one-click selections; signatures are searchable, grouped by role and
+  have presets (`Core 9`, `Full 29`, `+ Controls`). New `build_question_summary()`
+  and `status_tone()` produce the answers and badge tones from an existing report
+  model. No statistic, default, rule or `reproducibility_hash` changes; a test
+  that was not run or could not be evaluated is never shown as a pass.
+
+* **Faster benchmark and on-demand deep analyses:** the random gene-set null and
+  the repeated cross-validation look up genes once instead of in every draw or
+  fold; results are identical for the same seed (`match_expression = TRUE`,
+  `ss_rank` and duplicated gene names keep the previous path). In the app, "Run
+  Benchmark" shows its current step and no longer waits for the
+  beyond-infiltration, beyond-purity and cutoff-transfer analyses; "Run Deep
+  Analyses" runs them once per input set, and exports always include them. A
+  "Fast preview" option lowers only the number of null permutations and is
+  labelled as a preview. The Cohort & Method Performance and Biological Depth
+  tabs now show one takeaway, one figure and a short table per question.
+  `run_benchmark()` gains `progress`, for display only.
+
+* **Cutoff transfer between cohorts:** new `cross_cohort_transfer()` learns a
+  cutoff on one cohort, applies it unchanged to another, and compares raw with
+  within-cohort standardized scores (`transfer_drop_*`, `threshold_shift_flag`,
+  `transfer_status`). Flags compare against a cross-validated cutoff of the test
+  cohort, because the cohort's own best cutoff is optimistic in small samples.
+  New `plot_threshold_transfer()`.
+* `build_report_model()`, `export_report()` and `export_publication_bundle()`
+  gain `threshold_transfer`. With datasets, signatures and at least two cohorts,
+  the HTML report, bundle (two tables and a figure) and Shiny app include the
+  analysis, always with `method = "mean"`. `run_benchmark()` output, evidence
+  tiers and interpretation rules are unchanged.
+* **Extended signature catalog:** `get_builtin_signatures(catalog = "extended")`
+  adds 15 published signatures (10 positive, 5 negative direction) with DOI,
+  PMID and `direction_evidence`, for 29 entries in total. The default
+  (`catalog = "core"`) is unchanged, so existing FDR families keep their size.
+  TIDE, IMPRES, the full IPS and COX-IS are excluded because they are not gene
+  averages; see the help page for all exclusions.
+* **Positive controls:** `PosCtrl_CD8A` and `PosCtrl_CXCL9` (category
+  `"positive_control"`). Verdict cards gain `control_role`, `posctrl_status` and
+  `posctrl_detail`; the new alert `POSCTRL-NO-SIGNAL` lists cohorts where no
+  positive control shows signal. Evidence tiers are unchanged, and a positive
+  control is never reported as the best signature.
+* Fixed the "Exploratory beyond-infiltration signal" label, which appeared for
+  any cohort with low EPV or high VIF even without a signal. It now requires at
+  least one cohort with `exploratory_independent`. A cohort that passes every
+  gate is no longer downgraded by low EPV in another cohort.
+* Interpretation rules version 1.5.0 (added `posctrl_comparison`), which changes
+  the rules MD5 and therefore `reproducibility_hash`.
+* **Tumor purity:** new `estimate_tumor_purity()` computes ESTIMATE stromal,
+  immune and relative purity scores (Yoshihara et al. 2013) in base R, with no
+  new dependency. The Affymetrix-calibrated purity value is descriptive only for
+  RNA-seq. Cohorts with less than 20% stromal or immune gene coverage, including
+  all bundled demo cohorts, return `NA` with a reason.
+* **Confounder test:** new `test_beyond_purity()`, `plot_beyond_purity()` and
+  `format_beyond_purity_narrative()` test whether a signature predicts response
+  beyond estimated purity (`delta_auc_purity`, `purity_confounding_status`).
+  Purity is estimated with error, so residual confounding is not excluded; see
+  the function's help page.
+* `correlate_reference_axes(include_purity = TRUE)` adds a `Tumor_Purity` axis
+  and `run_benchmark(compute_purity = TRUE)` fills new `purity_*` columns
+  (present but `NA` by default). Existing values are unchanged.
+* Verdict cards gain `beyond_purity_status` / `beyond_purity_detail`; new alerts
+  `BP-PURITY-CONFOUNDED` and `BP-LOW-PURITY-COVERAGE`; the publication bundle
+  gains two beyond-purity tables and a figure. Evidence tiers are unchanged.
+* Fixed the beyond-infiltration verdict card, which showed "Adds value beyond
+  infiltration" whenever any cohort had a BH-adjusted LRT p < 0.05, even if the
+  adjusted effect or the CV delta-AUC was negative. It now uses
+  `n_independent`, so some cards change to "No clear added value".
+* Interpretation rules version 1.4.0 (added `beyond_purity`), which changes the
+  rules MD5 and therefore `reproducibility_hash`.
+* **Label-permutation null:** `null_permutation_test()` and
+  `run_benchmark(compute_null = TRUE)` now report a self-contained null
+  (signature fixed, response labels permuted) next to the existing random-gene
+  null: `null_p_label`, `null_p_label_adj_bh`, `null_p_label_adj_bh_global`.
+  `null_concordance` marks rows where the two disagree at raw p = 0.05.
+  Existing `null_p` values and evidence tiers are unchanged.
+* **Inter-gene correlation diagnostics:** new columns `rho_bar_obs` and
+  `rho_bar_null_mean`. Random draws are not matched on rho-bar; the competitive
+  null can still be anti-conservative when background genes are co-expressed.
+* **Changed default:** `test_beyond_infiltration(n_repeats = )` is now `20L`
+  (was `5L`), because the point estimate could change sign between seeds and no
+  interval was available. `delta_auc_combined`, and therefore
+  `adds_independent_value`, may differ from earlier versions; pass
+  `n_repeats = 5L` to reproduce old results. Cross-validation takes about 3.5
+  times longer.
+* Fixed the `match_failed` counter in `null_permutation_test()`, which always
+  returned 0 (and wrote to the global environment) when expression-matched draws
+  failed. p-values are unaffected.
+
 # SigBenchR 0.5.2
 
 * **Zenodo v2.0 cohort registry:** `cohort_registry.yml` lists 7 cohorts

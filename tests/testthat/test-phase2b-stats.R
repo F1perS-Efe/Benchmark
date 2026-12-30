@@ -23,6 +23,8 @@ test_that("pr_auc mukemmel / rastgele ve seed deterministik", {
   expect_lt(pr_bad$pr_auc, 0.6)
 
   # Seed deterministik + global RNG korunur
+  # A fresh R session has no .Random.seed until the RNG is first used
+  set.seed(3)
   rs0 <- .Random.seed
   a <- pr_auc(scores, response, n_boot = 40, seed = 99)
   rs1 <- .Random.seed

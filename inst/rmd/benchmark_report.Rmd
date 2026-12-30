@@ -157,6 +157,37 @@ if (!compute_null && is.data.frame(results) && "null_p" %in% names(results)) {
   invisible(NULL)
 }
 
+.esc_html <- function(x) {
+  x <- as.character(x)
+  x[is.na(x)] <- ""
+  x <- gsub("&", "&amp;", x, fixed = TRUE)
+  x <- gsub("<", "&lt;", x, fixed = TRUE)
+  gsub(">", "&gt;", x, fixed = TRUE)
+}
+
+# Plain-language answers shared with the Shiny app; display only.
+qs <- tryCatch(SigBenchR::build_question_summary(model), error = function(e) NULL)
+
+.pill <- function(label, text = label) {
+  sprintf(
+    "<span class='sb-pill sb-tone-%s'>%s</span>",
+    SigBenchR::status_tone(label), .esc_html(text)
+  )
+}
+
+# One-line answer to a summary question, repeated above the section it refers to
+.bottom_line <- function(id) {
+  if (!is.data.frame(qs) || !id %in% qs$id) {
+    return(invisible(NULL))
+  }
+  q <- qs[qs$id == id, , drop = FALSE]
+  cat(sprintf(
+    "<div class='sb-bottomline'><span class='sb-pill sb-tone-%s'>%s</span><span>%s</span></div>\n\n",
+    q$tone[1], .esc_html(q$badge[1]), .esc_html(q$answer[1])
+  ))
+  invisible(NULL)
+}
+
 .badge_class <- function(tier_label) {
   tl <- tolower(as.character(tier_label)[1])
   if (grepl("high|strong", tl)) return("sb-badge sb-badge-high")
@@ -166,18 +197,6 @@ if (!compute_null && is.data.frame(results) && "null_p" %in% names(results)) {
 ```
 
 # Tier 1: Executive Summary
-
-```{r clinical-decision-disclaimer, results='asis'}
-cat(paste0(
-  "<div class='sb-notice'><strong>Research use only.</strong> ",
-  "This report is not a clinical decision support tool. ",
-  "AUC measures discrimination between response classes, not calibrated ",
-  "clinical prediction. Weighted RNA-seq signature scores (e.g., <code>T_Cell_Inflamed_GEP</code> ",
-  "continuous regression coefficients) are evaluated on cohort transcriptomic scales and do not ",
-  "claim analytical equivalence to proprietary clinical assay platforms (e.g., NanoString nCounter). ",
-  "Thresholds must not be changed after inspecting results.</div>\n"
-))
-```
 
 ```{r tier1-run-narrative, results='asis'}
 narr <- if (!is.null(model)) model$tier1$run_narrative else NULL
@@ -196,13 +215,33 @@ if (length(paras) > 0L) {
     x <- gsub(">", "&gt;", x, fixed = TRUE)
     x
   }
-  cat("<div class='sb-takeaway'>\n")
+  cat("<div class='sb-lede'>\n")
   for (p in paras) {
     if (nzchar(as.character(p)[1])) {
       cat(sprintf("<p>%s</p>\n", .esc(p)))
     }
   }
   cat("</div>\n")
+}
+```
+
+```{r tier1-questions, results='asis'}
+if (is.data.frame(qs) && nrow(qs) > 0L) {
+  cat("### Why This Analysis, and What It Found\n\n")
+  cat("<ol class='sb-questions'>\n")
+  for (i in seq_len(nrow(qs))) {
+    cat(sprintf(
+      paste0(
+        "<li><div><div class='sb-q-titleline'><span class='sb-q-title'>%s</span>",
+        "<span class='sb-pill sb-tone-%s'>%s</span></div>",
+        "<p class='sb-q-answer'>%s</p>",
+        "<p class='sb-q-why'>%s <a href='#%s'>See the evidence</a></p></div></li>\n"
+      ),
+      .esc_html(qs$question[i]), qs$tone[i], .esc_html(qs$badge[i]),
+      .esc_html(qs$answer[i]), .esc_html(qs$why[i]), qs$anchor[i]
+    ))
+  }
+  cat("</ol>\n\n")
 }
 ```
 
@@ -225,6 +264,73 @@ if (!is.null(best) && nrow(best) > 0L) {
 }
 ```
 
+```{r tier1-decision-cards, results='asis'}
+cards <- if (!is.null(model)) model$tier1$signature_cards else NULL
+if (is.data.frame(cards) && nrow(cards) > 0L) {
+  cat("### Signature Verdict Cards\n\n")
+  verdict_col <- if ("verdict_label" %in% names(cards)) cards$verdict_label else cards$priority_tier
+  why_col <- if ("why_text" %in% names(cards)) cards$why_text else cards$interpretation
+  status_cols <- c(
+    Null = "null_status", NegCtrl = "negctrl_status", PosCtrl = "posctrl_status",
+    Infiltration = "beyond_inf_status", Purity = "beyond_purity_status", SD = "sd_status"
+  )
+  status_cols <- status_cols[status_cols %in% names(cards)]
+  cat("<div class='sb-verdict-grid'>\n")
+  for (i in seq_len(nrow(cards))) {
+    v <- as.character(verdict_col[i])
+    v_cls <- switch(tolower(v), strong = "sb-verdict sb-verdict-strong", moderate = "sb-verdict sb-verdict-moderate", "sb-verdict")
+    pills <- vapply(names(status_cols), function(nm) {
+      st <- as.character(cards[[status_cols[[nm]]]][i])
+      .pill(st, paste0(nm, ": ", st))
+    }, character(1))
+    cat(sprintf(
+      paste0(
+        "<div class='%s'><div class='sb-verdict-head'><span class='sb-verdict-name'>%s</span>",
+        "<span class='%s'>%s</span></div>",
+        "<div><span class='sb-verdict-auc'>%s</span><span class='sb-verdict-ci'>%s</span></div>",
+        "<p class='sb-verdict-why'>%s</p><div class='sb-verdict-pills'>%s</div></div>\n"
+      ),
+      v_cls, .esc_html(cards$signature[i]), .badge_class(v), .esc_html(v),
+      if (is.finite(cards$auc_re[i])) sprintf("AUC %.3f", cards$auc_re[i]) else "AUC unavailable",
+      if (is.finite(cards$auc_re_ci_low[i]) && is.finite(cards$auc_re_ci_high[i])) {
+        sprintf("95%% CI %.3f%s%.3f, k = %d, %s", cards$auc_re_ci_low[i], .en, cards$auc_re_ci_high[i], as.integer(cards$k[i]), .esc_html(cards$method[i]))
+      } else {
+        sprintf("k = %d, %s", as.integer(cards$k[i]), .esc_html(cards$method[i]))
+      },
+      .esc_html(why_col[i]), paste(pills, collapse = "")
+    ))
+  }
+  cat("</div>\n\n")
+  cat("<details class='sb-appendix'><summary>Full verdict table (all checks, priority band and rule ids)</summary>\n\n")
+  card_df <- data.frame(
+    Signature = cards$signature,
+    Method = cards$method,
+    Verdict = verdict_col,
+    Why = why_col,
+    k = cards$k,
+    `REML AUC (95% CI)` = .fmt_auc_ci(cards$auc_re, cards$auc_re_ci_low, cards$auc_re_ci_high),
+    `I2 logit (%)` = ifelse(is.finite(cards$i2_logit), sprintf("%.1f", cards$i2_logit), .em),
+    Null = if ("null_status" %in% names(cards)) cards$null_status else rep(.em, nrow(cards)),
+    NegCtrl = if ("negctrl_status" %in% names(cards)) cards$negctrl_status else rep(.em, nrow(cards)),
+    PosCtrl = if ("posctrl_status" %in% names(cards)) cards$posctrl_status else rep(.em, nrow(cards)),
+    `Beyond infiltration` = if ("beyond_inf_status" %in% names(cards)) cards$beyond_inf_status else rep(.em, nrow(cards)),
+    `Beyond purity` = if ("beyond_purity_status" %in% names(cards)) cards$beyond_purity_status else rep(.em, nrow(cards)),
+    `SD sensitivity` = if ("sd_status" %in% names(cards)) cards$sd_status else rep(.em, nrow(cards)),
+    Priority = cards$priority_tier,
+    Rule = cards$rule_id,
+    check.names = FALSE,
+    stringsAsFactors = FALSE
+  )
+  .kable_wrap(
+    card_df,
+    align = c("l", "l", "l", "l", "r", "r", "r", "l", "l", "l", "l", "l", "l", "l", "l"),
+    note_wrap = TRUE
+  )
+  cat("<div class='sb-takeaway'><strong>How to read this:</strong> Verdict is the plain-language call (Strong / Moderate / Weak (insufficient evidence; not evidence of no effect) / Unevaluable). Null and NegCtrl columns summarize negative-control checks; PosCtrl places the signature against known immune marker genes and does not affect the verdict; Beyond infiltration and SD sensitivity flag biological specificity and spectrum bias. Progressive disclosure details remain in Tier 2-3.</div>\n")
+  cat("\n</details>\n\n")
+}
+```
+
 ```{r tier1-alerts, results='asis'}
 alerts <- if (!is.null(model)) model$tier1$alerts else NULL
 if (is.data.frame(alerts) && nrow(alerts) > 0L) {
@@ -239,36 +345,16 @@ if (is.data.frame(alerts) && nrow(alerts) > 0L) {
 }
 ```
 
-```{r tier1-decision-cards, results='asis'}
-cards <- if (!is.null(model)) model$tier1$signature_cards else NULL
-if (is.data.frame(cards) && nrow(cards) > 0L) {
-  cat("### Signature Verdict Cards\n\n")
-  verdict_col <- if ("verdict_label" %in% names(cards)) cards$verdict_label else cards$priority_tier
-  why_col <- if ("why_text" %in% names(cards)) cards$why_text else cards$interpretation
-  card_df <- data.frame(
-    Signature = cards$signature,
-    Method = cards$method,
-    Verdict = verdict_col,
-    Why = why_col,
-    k = cards$k,
-    `REML AUC (95% CI)` = .fmt_auc_ci(cards$auc_re, cards$auc_re_ci_low, cards$auc_re_ci_high),
-    `I2 logit (%)` = ifelse(is.finite(cards$i2_logit), sprintf("%.1f", cards$i2_logit), .em),
-    Null = if ("null_status" %in% names(cards)) cards$null_status else rep(.em, nrow(cards)),
-    NegCtrl = if ("negctrl_status" %in% names(cards)) cards$negctrl_status else rep(.em, nrow(cards)),
-    `Beyond infiltration` = if ("beyond_inf_status" %in% names(cards)) cards$beyond_inf_status else rep(.em, nrow(cards)),
-    `SD sensitivity` = if ("sd_status" %in% names(cards)) cards$sd_status else rep(.em, nrow(cards)),
-    Priority = cards$priority_tier,
-    Rule = cards$rule_id,
-    check.names = FALSE,
-    stringsAsFactors = FALSE
-  )
-  .kable_wrap(
-    card_df,
-    align = c("l", "l", "l", "l", "r", "r", "r", "l", "l", "l", "l", "l", "l"),
-    note_wrap = TRUE
-  )
-  cat("<div class='sb-takeaway'><strong>How to read this:</strong> Verdict is the plain-language call (Strong / Moderate / Weak (insufficient evidence; not evidence of no effect) / Unevaluable). Null and NegCtrl columns summarize negative-control checks; Beyond infiltration and SD sensitivity flag biological specificity and spectrum bias. Progressive disclosure details remain in Tier 2-3.</div>\n")
-}
+```{r clinical-decision-disclaimer, results='asis'}
+cat(paste0(
+  "<div class='sb-notice'><strong>Research use only.</strong> ",
+  "This report is not a clinical decision support tool. ",
+  "AUC measures discrimination between response classes, not calibrated ",
+  "clinical prediction. Weighted RNA-seq signature scores (e.g., <code>T_Cell_Inflamed_GEP</code> ",
+  "continuous regression coefficients) are evaluated on cohort transcriptomic scales and do not ",
+  "claim analytical equivalence to proprietary clinical assay platforms (e.g., NanoString nCounter). ",
+  "Thresholds must not be changed after inspecting results.</div>\n"
+))
 ```
 
 # Tier 2: Comparative Evidence & Biological Context {.sb-tier-break}
@@ -276,6 +362,7 @@ if (is.data.frame(cards) && nrow(cards) > 0L) {
 ## Meta-Analysis Summary (Overall & Clinical Strata)
 
 ```{r meta-overall, results='asis'}
+.bottom_line("signal")
 sm_fmt <- if (!is.null(model)) model$tier2$summary_formatted else NULL
 if (is.data.frame(sm_fmt) && nrow(sm_fmt) > 0L) {
   .kable_wrap(
@@ -401,6 +488,7 @@ has_bi <- is.list(bi_obj) &&
 
 if (has_bi || (is.list(bi_obj) && is.data.frame(bi_obj$skipped_cohorts) && nrow(bi_obj$skipped_cohorts) > 0L)) {
   cat("\n\n## Beyond Infiltration (Adjusted Logistic Regression & Paired CV Delta-AUC)\n\n")
+  .bottom_line("confounding")
   narr_bi <- tryCatch(SigBenchR::format_beyond_inf_narrative(bi_obj), error = function(e) NULL)
   if (is.list(narr_bi) && length(narr_bi$paragraphs) > 0L) {
     cat("<div class='sb-takeaway'>\n")
@@ -484,6 +572,134 @@ if (has_bi || (is.list(bi_obj) && is.data.frame(bi_obj$skipped_cohorts) && nrow(
 }
 ```
 
+```{r beyond-purity-section, results='asis'}
+bp_obj <- if (!is.null(model)) model$tier2$beyond_purity else NULL
+if (is.list(bp_obj) && is.data.frame(bp_obj$summary) && nrow(bp_obj$summary) > 0L) {
+  cat("\n\n## Beyond Tumor Purity (Confounder-Adjusted Test)\n\n")
+  cat(paste0(
+    "<div class='sb-takeaway'><strong>What this tests:</strong> Whether a signature predicts response beyond relative tumor purity ",
+    "estimated from the same RNA (ESTIMATE; <code>response ~ sig_z + purity_z</code> vs <code>response ~ purity_z</code>). ",
+    "<strong>Purity AUC</strong> is purity alone: above 0.5 means responders are relatively purer, below 0.5 relatively less pure. ",
+    "<strong>Limits:</strong> estimated purity contains measurement error, so a positive result does not exclude confounding by true ",
+    "tumor content; it also contains an immune score, so adjustment can remove genuine immune signal. ",
+    "If <strong>Beta adjusted</strong> is clearly larger than <strong>Beta alone</strong>, the model may be using an immune-versus-stromal contrast, ",
+    "because estimated purity is minus the stromal plus immune score. ",
+    "Delta-AUC intervals describe variability across CV splits, not sampling uncertainty.</div>\n\n"
+  ))
+  sk_bp <- bp_obj$skipped_cohorts
+  if (is.data.frame(sk_bp) && nrow(sk_bp) > 0L) {
+    cat("<div class='sb-notice'><strong>Not evaluated:</strong> ")
+    cat(paste(unique(paste0(sk_bp$cohort, ": ", sk_bp$reason)), collapse = "; "))
+    cat("</div>\n\n")
+  }
+  pc_bp <- bp_obj$per_cohort
+  if (is.data.frame(pc_bp) && nrow(pc_bp) > 0L) {
+    status_txt <- c(
+      independent_of_estimated_purity = "Independent of estimated purity",
+      consistent_with_purity_confounding = "CONSISTENT WITH PURITY CONFOUNDING",
+      no_unadjusted_signal = "No unadjusted signal",
+      inconclusive = "Inconclusive"
+    )
+    .kable_wrap(data.frame(
+      Signature = as.character(pc_bp$signature),
+      Cohort = as.character(pc_bp$cohort),
+      n = as.integer(pc_bp$n),
+      `Purity AUC (95% CI)` = .fmt_auc_ci(pc_bp$purity_auc, pc_bp$purity_auc_ci_low, pc_bp$purity_auc_ci_high),
+      `r with purity` = .fmt3(pc_bp$r_with_purity),
+      VIF = .fmt3(pc_bp$vif),
+      `CV Delta-AUC (CV-split interval)` = .fmt_auc_ci(pc_bp$delta_auc_purity, pc_bp$delta_auc_ci_low, pc_bp$delta_auc_ci_high),
+      `Beta alone` = .fmt3(pc_bp$beta_unadjusted),
+      `Beta adjusted` = .fmt3(pc_bp$beta_adjusted),
+      `BH-Adjusted LRT FDR` = .fmt_p(pc_bp$lrt_p_adj_bh),
+      `Genes shared with ESTIMATE` = as.integer(pc_bp$n_sig_genes_in_purity_sets),
+      Interpretation = unname(status_txt[pc_bp$purity_confounding_status]),
+      `Diagnostic Status` = .translate_status(pc_bp$analysis_status),
+      check.names = FALSE,
+      stringsAsFactors = FALSE
+    ), note_wrap = TRUE)
+  }
+}
+```
+
+```{r threshold-transfer, results='asis', fig.width=9, fig.height=5}
+tt_obj <- if (!is.null(model)) model$tier2$threshold_transfer else NULL
+cat("\n\n## Cutoff Transfer Between Cohorts\n\n")
+if (!is.list(tt_obj) || !is.data.frame(tt_obj$pairs) || nrow(tt_obj$pairs) == 0L) {
+  cat("<div class='sb-notice'><strong>Not evaluated:</strong> needs the datasets, the signatures and at least two evaluable cohorts.</div>\n\n")
+} else {
+  pr <- tt_obj$pairs
+  tp <- tt_obj$params
+  .bottom_line("cutoff")
+  cat(paste0(
+    "<div class='sb-takeaway'><strong>What this tests:</strong> A cutoff is learned on one cohort and applied unchanged to another. ",
+    "AUC only needs the ranking of patients to hold; a cutoff also needs the same score scale. ",
+    "Scores here use the <strong>", tp$method, "</strong> method",
+    if (identical(tp$score_scale, "absolute")) {
+      ", whatever method the rest of the report uses, because <code>zscore</code> and <code>rank</code> scores are already cohort-relative and would hide scale differences. "
+    } else {
+      ", which is not on the absolute expression scale, so scale differences are partly hidden. "
+    },
+    "<strong>Raw</strong> applies the cutoff as it is; <strong>standardized</strong> first centers and scales each cohort, which needs the whole test cohort and cannot be done for a single patient. ",
+    "<strong>CV reference</strong> is the balanced accuracy of a cutoff learned by cross-validation inside the test cohort. ",
+    "Pairs share cohorts, so counts and medians are descriptive.</div>\n\n"
+  ))
+  nm <- pr$normalization_match[!duplicated(paste(pr$train_cohort, pr$test_cohort))]
+  if (any(nm %in% FALSE)) {
+    cat(sprintf(
+      "<div class='sb-notice'><strong>Different normalizations:</strong> %d of %d cohort pairs combine different expression units. A raw cutoff is not expected to transfer between them. Matching labels do not guarantee a matching scale either.</div>\n\n",
+      sum(nm %in% FALSE), length(nm)
+    ))
+  }
+  tt_table <- function(d, first) {
+    cbind(first, data.frame(
+      `Pairs` = as.integer(d$n_pairs),
+      `Low coverage` = as.integer(d$n_low_coverage),
+      `Informative` = as.integer(d$n_informative),
+      `Median test AUC` = .fmt3(d$median_test_auc),
+      `Median BA raw` = .fmt3(d$median_ba_raw),
+      `Median BA standardized` = .fmt3(d$median_ba_z),
+      `Median CV reference` = .fmt3(d$median_oracle_cv_ba),
+      `Collapsed raw / standardized` = sprintf("%d / %d", d$n_collapsed_raw, d$n_collapsed_z),
+      `Flagged raw / standardized` = sprintf("%d / %d", d$n_flagged, d$n_flagged_z),
+      check.names = FALSE
+    ))
+  }
+  sm_tt <- tt_obj$summary
+  main <- sm_tt[sm_tt$scope != "leave_one_cohort_out", ]
+  .kable_wrap(tt_table(main, data.frame(Signature = main$signature)))
+  cat(sprintf(
+    "\n\nInformative: gene coverage is sufficient, neither cohort was used to derive the signature, and train and test AUC are at least %.2f. Collapsed: sensitivity or specificity at most %.2f. BA: balanced accuracy.\n\n",
+    tp$auc_min, tp$collapse_threshold
+  ))
+  loo <- sm_tt[sm_tt$scope == "leave_one_cohort_out", ]
+  if (nrow(loo) > 0L) {
+    cat("\n\n### Sensitivity: Leaving Out Each Cohort\n\n")
+    .kable_wrap(tt_table(loo, data.frame(`Cohort left out` = loo$excluded_cohort, check.names = FALSE)))
+  }
+  p_tt <- tryCatch(SigBenchR::plot_threshold_transfer(tt_obj), error = function(e) NULL)
+  if (!is.null(p_tt)) print(p_tt)
+  hit <- pr[pr$threshold_shift_flag %in% TRUE & !pr$low_coverage, ]
+  if (nrow(hit) > 0L) {
+    cat("\n\n### Flagged Pairs\n\n")
+    .kable_wrap(data.frame(
+      Signature = hit$signature,
+      `Train to test` = paste(hit$train_cohort, "to", hit$test_cohort),
+      `Test AUC` = .fmt3(hit$test_auc),
+      `Sens / spec raw` = sprintf("%.2f / %.2f", hit$sens_raw, hit$spec_raw),
+      `BA raw (95% CI)` = .fmt_auc_ci(hit$ba_raw, hit$ba_raw_ci_low, hit$ba_raw_ci_high),
+      `BA standardized (95% CI)` = .fmt_auc_ci(hit$ba_z, hit$ba_z_ci_low, hit$ba_z_ci_high),
+      `Own cutoff / CV reference` = sprintf("%.3f / %.3f", hit$oracle_ba, hit$oracle_cv_ba),
+      Normalization = paste(hit$normalization_train, "to", hit$normalization_test),
+      Pattern = ifelse(
+        hit$transfer_status == "inconclusive",
+        "raw cutoff fails, cause unclear", gsub("_", " ", hit$transfer_status)
+      ),
+      check.names = FALSE
+    ), note_wrap = TRUE)
+  }
+}
+```
+
 ```{r clinical-benefit, results='asis'}
 surv_tbl <- if (!is.null(model) && !is.null(model$tier2$survival)) model$tier2$survival else surv_res
 has_surv <- !is.null(surv_tbl) && is.data.frame(surv_tbl) && nrow(surv_tbl) > 0L
@@ -528,6 +744,7 @@ if (has_surv) {
 <summary>Cohort-Level Performance, PR-AUC Stability, Null Permutation FDR & Coverage Diagnostics</summary>
 
 ```{r performance-table, results='asis'}
+.bottom_line("null")
 perf <- if (!is.null(model) && is.data.frame(model$tier3$cohort_metrics)) model$tier3$cohort_metrics else results
 if (is.data.frame(perf) && nrow(perf) > 0L) {
   cat(paste0(
@@ -536,6 +753,7 @@ if (is.data.frame(perf) && nrow(perf) > 0L) {
     "<li><strong>ROC-AUC (95% CI):</strong> DeLong point estimate and 95% confidence interval.</li>",
     "<li><strong>PR-AUC (95% CI) &amp; Stability Diagnostics:</strong> Precision-Recall AUC with stratified bootstrap 95% CI, prevalence baseline (<code>n_pos / n</code>), <code>Tie Fraction</code>, <code>Small Positive Class</code> (<code>n_pos &lt; 5</code> or <code>n_neg &lt; 5</code>), valid bootstrap replicates (<code>n_boot_valid</code>), and <code>PR CI Unreliable</code> flag.</li>",
     "<li><strong>Null Permutation Hypothesis Families:</strong> <code>Raw Null p</code> (empirical random-gene p-value), <code>BH FDR</code> (showing within-method <code>null_p_adj_bh</code> / global <code>null_p_adj_bh_global</code>), and <code>Flags</code> summarizing coverage status, small cohort / small positive class, PR CI instability, and <code>Null Background Universe</code> (full transcriptome vs. subsampled panel cohort).</li>",
+    "<li><strong>Label-perm p and rho-bar:</strong> <code>Label-perm p</code> keeps the signature fixed and permutes response labels (is there an association at all?), while <code>Raw Null p</code> compares against random gene sets. <code>nulls_disagree</code> marks rows where only one is significant at raw p = 0.05. <code>rho-bar</code> is the mean inter-gene correlation of the signature vs. the random gene sets; a large gap means the random sets are not structurally comparable.</li>",
     "</ul></div>\n\n"
   ))
   auc_ci <- if (all(c("auc", "auc_ci_low", "auc_ci_high") %in% names(perf))) {
@@ -558,8 +776,26 @@ if (is.data.frame(perf) && nrow(perf) > 0L) {
   } else {
     rep(if (isTRUE(compute_null)) .em else "Not run", nrow(perf))
   }
+  label_col <- if ("null_p_label" %in% names(perf)) {
+    .fmt_null(perf$null_p_label)
+  } else {
+    rep(if (isTRUE(compute_null)) .em else "Not run", nrow(perf))
+  }
+  rho_col <- if (all(c("rho_bar_obs", "rho_bar_null_mean") %in% names(perf))) {
+    ifelse(
+      is.finite(perf$rho_bar_obs),
+      paste0(.fmt3(perf$rho_bar_obs), " / ", .fmt3(perf$rho_bar_null_mean)),
+      .em
+    )
+  } else {
+    rep(.em, nrow(perf))
+  }
   flags_vec <- vapply(seq_len(nrow(perf)), function(i) {
     fl <- character(0)
+    if ("null_concordance" %in% names(perf) &&
+        perf$null_concordance[i] %in% c("competitive_only", "label_only")) {
+      fl <- c(fl, paste0("nulls_disagree(", perf$null_concordance[i], ")"))
+    }
     if (!is.na(status[i]) && nzchar(status[i]) && !status[i] %in% c("OK", .em)) {
       fl <- c(fl, status[i])
     }
@@ -592,6 +828,8 @@ if (is.data.frame(perf) && nrow(perf) > 0L) {
     Coverage = if ("coverage_pct" %in% names(perf)) .fmt_pct(perf$coverage_pct) else rep(.em, nrow(perf)),
     `Raw Null p` = if ("null_p" %in% names(perf)) .fmt_null(perf$null_p) else rep(if (isTRUE(compute_null)) .em else "Not run", nrow(perf)),
     `BH FDR` = bh_col,
+    `Label-perm p` = label_col,
+    `rho-bar (obs / null)` = rho_col,
     Flags = flags_vec,
     check.names = FALSE,
     stringsAsFactors = FALSE

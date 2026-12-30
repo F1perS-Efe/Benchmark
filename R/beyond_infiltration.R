@@ -52,7 +52,11 @@
 #' @param apply_log2 Passed to [prepare_expression()]. Default `TRUE`.
 #' @param min_genes Minimum matched signature genes per cohort. Default `2L`.
 #' @param n_folds Number of stratified CV folds for out-of-fold AUC. Default `5L`.
-#' @param n_repeats Number of repeated stratified CV splits. Default `5L`.
+#' @param n_repeats Number of repeated stratified CV splits. Default `20L`
+#'   (was `5L` up to 0.5.2). With fewer than 20 valid repeats
+#'   `delta_auc_ci_low` / `delta_auc_ci_high` are `NA` and the point estimate
+#'   can change sign between seeds. The interval describes variability across
+#'   CV splits, not sampling uncertainty of the cohort.
 #' @param seed RNG seed for CV fold splits (`withr::with_seed()`). Default `42L`.
 #'
 #' @return A list with `per_cohort` (`data.frame`), `summary` (`data.frame`
@@ -71,7 +75,7 @@ test_beyond_infiltration <- function(datasets,
                                      apply_log2 = TRUE,
                                      min_genes = 2L,
                                      n_folds = 5L,
-                                     n_repeats = 5L,
+                                     n_repeats = 20L,
                                      seed = 42L) {
   if (is.null(names(datasets)) || any(!nzchar(names(datasets)))) {
     stop("`datasets` must be a named list.", call. = FALSE)
@@ -193,52 +197,14 @@ test_beyond_infiltration <- function(datasets,
       Inf
     }
     high_collinearity <- !is.finite(vif_val) || vif_val >= 5.0
-    severe_collinearity <- !is.finite(vif_val) || vif_val >= 10.0
 
-    # Full-cohort GLM with explicit warning capture & separation checks
-    warn_msgs <- character(0)
-    fit_res <- tryCatch(
-      withCallingHandlers(
-        {
-          m_base <- stats::glm(response ~ inf_score_z, data = df_glm, family = stats::binomial())
-          m_full <- stats::glm(response ~ sig_score_z + inf_score_z, data = df_glm, family = stats::binomial())
-          cf <- summary(m_full)$coefficients
-          beta_adj <- if ("sig_score_z" %in% rownames(cf)) as.numeric(cf["sig_score_z", "Estimate"]) else NA_real_
-          or_adj <- if (is.finite(beta_adj)) exp(beta_adj) else NA_real_
-          p_adj <- if ("sig_score_z" %in% rownames(cf)) as.numeric(cf["sig_score_z", "Pr(>|z|)"]) else NA_real_
-          lrt <- stats::anova(m_base, m_full, test = "Chisq")
-          lrt_p <- as.numeric(lrt[2L, "Pr(>Chi)"])
-          lrt_deviance <- as.numeric(lrt[2L, "Deviance"])
-
-          coefs_full <- stats::coef(m_full)
-          fitted_full <- stats::fitted(m_full)
-          conv_ok <- isTRUE(m_base$converged) && isTRUE(m_full$converged)
-          sep_flag <- any(!is.finite(coefs_full) | abs(coefs_full) > 15) ||
-            any(!is.finite(fitted_full) | fitted_full < 1e-6 | fitted_full > 1 - 1e-6)
-          list(
-            beta_adj = beta_adj,
-            or_adj = or_adj,
-            p_adj = p_adj,
-            lrt_p = lrt_p,
-            lrt_deviance = lrt_deviance,
-            converged = conv_ok,
-            sep_flag = sep_flag
-          )
-        },
-        warning = function(w) {
-          warn_msgs <<- c(warn_msgs, conditionMessage(w))
-          invokeRestart("muffleWarning")
-        }
-      ),
-      error = function(e) NULL
-    )
+    fit_res <- .fit_beyond_glm(df_glm)
     if (is.null(fit_res)) {
       record_skip(ds_name, "glm_fit_failed")
       next
     }
-    sep_warn <- any(grepl("fitted probabilities numerically 0 or 1|did not converge", warn_msgs, ignore.case = TRUE))
-    separation_flag <- isTRUE(fit_res$sep_flag) || isTRUE(sep_warn)
-    converged <- isTRUE(fit_res$converged) && !any(grepl("did not converge", warn_msgs, ignore.case = TRUE))
+    separation_flag <- fit_res$separation_flag
+    converged <- fit_res$converged
 
     # Leakage-free repeated stratified K-fold CV AUC (4.1 & 4.2)
     expr_cv <- expr_full[, samp_ok, drop = FALSE]
@@ -261,15 +227,12 @@ test_beyond_infiltration <- function(datasets,
       eff_min_genes = eff_min_genes
     )
 
-    status_str <- if (!isTRUE(converged) || isTRUE(separation_flag)) {
-      "failed_separation_or_convergence"
-    } else if (isTRUE(severe_collinearity)) {
-      "failed_collinearity"
-    } else if (isTRUE(low_epv) || isTRUE(high_collinearity)) {
-      "exploratory_low_epv_or_collinear"
-    } else {
-      "ok"
-    }
+    status_str <- .beyond_analysis_status(
+      converged = converged,
+      separation_flag = separation_flag,
+      vif = vif_val,
+      low_epv = low_epv
+    )
 
     row_i <- row_i + 1L
     rows[[row_i]] <- data.frame(
@@ -361,6 +324,113 @@ test_beyond_infiltration <- function(datasets,
   pc <- do.call(rbind, rows)
   rownames(pc) <- NULL
 
+  syn <- .synthesize_beyond_cohorts(pc, delta_col = "delta_auc_combined")
+  pc <- syn$per_cohort
+
+  sm <- data.frame(
+    infiltration_axis = as.character(infiltration_axis)[1],
+    method = as.character(method)[1],
+    n_cohorts = as.integer(nrow(pc)),
+    n_independent = as.integer(sum(pc$adds_independent_value %in% TRUE, na.rm = TRUE)),
+    combined_lrt_p = as.numeric(syn$dir_p),
+    combined_lrt_p_note = "unadjusted_stouffer_from_raw_lrt_p",
+    fisher_omnibus_p = as.numeric(syn$fisher_p),
+    stouffer_z = as.numeric(syn$stouffer_z),
+    stouffer_sign_source = "beta_adjusted",
+    direction_conflict = isTRUE(syn$dir_conflict),
+    delta_auc_sign_conflict = any(pc$beta_delta_sign_conflict %in% TRUE, na.rm = TRUE),
+    min_lrt_p_adj_bh = syn$min_lrt_p_adj_bh,
+    median_lrt_p = syn$median_lrt_p,
+    mean_delta_auc = syn$mean_delta,
+    stringsAsFactors = FALSE
+  )
+
+  list(
+    per_cohort = pc,
+    summary = sm,
+    skipped_cohorts = skipped_cohorts
+  )
+}
+
+#' Nested logistic models for one cohort: covariate only vs signature + covariate
+#'
+#' Shared by [test_beyond_infiltration()] and [test_beyond_purity()]. `df_glm`
+#' has `response`, `sig_score_z` and `inf_score_z`; the last column holds the
+#' reference covariate (infiltration or purity).
+#'
+#' @return List of estimates with `converged` / `separation_flag`, or `NULL`
+#'   when fitting fails.
+#' @noRd
+.fit_beyond_glm <- function(df_glm) {
+  # Full-cohort GLM with explicit warning capture & separation checks
+  warn_msgs <- character(0)
+  fit_res <- tryCatch(
+    withCallingHandlers(
+      {
+        m_base <- stats::glm(response ~ inf_score_z, data = df_glm, family = stats::binomial())
+        m_full <- stats::glm(response ~ sig_score_z + inf_score_z, data = df_glm, family = stats::binomial())
+        cf <- summary(m_full)$coefficients
+        beta_adj <- if ("sig_score_z" %in% rownames(cf)) as.numeric(cf["sig_score_z", "Estimate"]) else NA_real_
+        or_adj <- if (is.finite(beta_adj)) exp(beta_adj) else NA_real_
+        p_adj <- if ("sig_score_z" %in% rownames(cf)) as.numeric(cf["sig_score_z", "Pr(>|z|)"]) else NA_real_
+        lrt <- stats::anova(m_base, m_full, test = "Chisq")
+        lrt_p <- as.numeric(lrt[2L, "Pr(>Chi)"])
+        lrt_deviance <- as.numeric(lrt[2L, "Deviance"])
+
+        coefs_full <- stats::coef(m_full)
+        fitted_full <- stats::fitted(m_full)
+        conv_ok <- isTRUE(m_base$converged) && isTRUE(m_full$converged)
+        sep_flag <- any(!is.finite(coefs_full) | abs(coefs_full) > 15) ||
+          any(!is.finite(fitted_full) | fitted_full < 1e-6 | fitted_full > 1 - 1e-6)
+        list(
+          beta_adj = beta_adj,
+          or_adj = or_adj,
+          p_adj = p_adj,
+          lrt_p = lrt_p,
+          lrt_deviance = lrt_deviance,
+          converged = conv_ok,
+          sep_flag = sep_flag
+        )
+      },
+      warning = function(w) {
+        warn_msgs <<- c(warn_msgs, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    ),
+    error = function(e) NULL
+  )
+  if (is.null(fit_res)) {
+    return(NULL)
+  }
+  sep_warn <- any(grepl("fitted probabilities numerically 0 or 1|did not converge", warn_msgs, ignore.case = TRUE))
+  separation_flag <- isTRUE(fit_res$sep_flag) || isTRUE(sep_warn)
+  converged <- isTRUE(fit_res$converged) && !any(grepl("did not converge", warn_msgs, ignore.case = TRUE))
+  fit_res$separation_flag <- separation_flag
+  fit_res$converged <- converged
+  fit_res
+}
+
+#' Analysis status shared by the beyond-infiltration and beyond-purity tests
+#'
+#' @noRd
+.beyond_analysis_status <- function(converged, separation_flag, vif, low_epv) {
+  if (!isTRUE(converged) || isTRUE(separation_flag)) {
+    "failed_separation_or_convergence"
+  } else if (!is.finite(vif) || vif >= 10.0) {
+    "failed_collinearity"
+  } else if (isTRUE(low_epv) || vif >= 5.0) {
+    "exploratory_low_epv_or_collinear"
+  } else {
+    "ok"
+  }
+}
+
+#' BH adjustment, independence flags and directional Stouffer synthesis
+#'
+#' @param pc Per-cohort rows.
+#' @param delta_col Name of the paired CV delta-AUC column in `pc`.
+#' @noRd
+.synthesize_beyond_cohorts <- function(pc, delta_col) {
   # 4.3: Multiple testing correction across evaluated cohorts BEFORE adds_independent_value decision
   ok_p <- is.finite(pc$lrt_p)
   if (any(ok_p)) {
@@ -373,7 +443,7 @@ test_beyond_infiltration <- function(datasets,
       !(pc$analysis_status %in% c("failed_collinearity", "failed_separation_or_convergence")) &
       is.finite(pc$lrt_p_adj_bh) & (pc$lrt_p_adj_bh < 0.05) &
       is.finite(pc$beta_adjusted) & (pc$beta_adjusted > 0) &
-      is.finite(pc$delta_auc_combined) & (pc$delta_auc_combined > 0)
+      is.finite(pc[[delta_col]]) & (pc[[delta_col]] > 0)
   )
   pc$adds_independent_value <- isTRUE_vec(
     base_indep & !pc$low_epv & !pc$high_collinearity & (pc$analysis_status == "ok")
@@ -388,7 +458,7 @@ test_beyond_infiltration <- function(datasets,
     !(pc$analysis_status %in% c("failed_collinearity", "failed_separation_or_convergence"))
   lrt_ok <- pc$lrt_p[valid_meta]
   bh_ok <- pc$lrt_p_adj_bh[valid_meta & is.finite(pc$lrt_p_adj_bh)]
-  d_ok <- pc$delta_auc_combined[is.finite(pc$delta_auc_combined)]
+  d_ok <- pc[[delta_col]][is.finite(pc[[delta_col]])]
 
   fisher_p <- if (length(lrt_ok) > 0L) {
     stat <- -2 * sum(log(pmax(lrt_ok, 1e-300)))
@@ -402,10 +472,10 @@ test_beyond_infiltration <- function(datasets,
   dir_conflict <- FALSE
   # Per-cohort beta vs CV delta_auc sign conflicts (Stouffer uses beta)
   pc$beta_delta_sign_conflict <- is.finite(pc$beta_adjusted) &
-    is.finite(pc$delta_auc_combined) &
-    (sign(pc$beta_adjusted) != sign(pc$delta_auc_combined)) &
+    is.finite(pc[[delta_col]]) &
+    (sign(pc$beta_adjusted) != sign(pc[[delta_col]])) &
     (pc$beta_adjusted != 0) &
-    (pc$delta_auc_combined != 0)
+    (pc[[delta_col]] != 0)
   if (any(valid_meta)) {
     p_m <- pmin(pmax(pc$lrt_p[valid_meta], 1e-300), 1 - 1e-16)
     b_m <- pc$beta_adjusted[valid_meta]
@@ -425,29 +495,15 @@ test_beyond_infiltration <- function(datasets,
     dir_p <- fisher_p
   }
 
-  mean_delta <- if (length(d_ok) > 0L) mean(d_ok) else NA_real_
-  sm <- data.frame(
-    infiltration_axis = as.character(infiltration_axis)[1],
-    method = as.character(method)[1],
-    n_cohorts = as.integer(nrow(pc)),
-    n_independent = as.integer(sum(pc$adds_independent_value %in% TRUE, na.rm = TRUE)),
-    combined_lrt_p = as.numeric(dir_p),
-    combined_lrt_p_note = "unadjusted_stouffer_from_raw_lrt_p",
-    fisher_omnibus_p = as.numeric(fisher_p),
-    stouffer_z = as.numeric(stouffer_z),
-    stouffer_sign_source = "beta_adjusted",
-    direction_conflict = isTRUE(dir_conflict),
-    delta_auc_sign_conflict = any(pc$beta_delta_sign_conflict %in% TRUE, na.rm = TRUE),
-    min_lrt_p_adj_bh = if (length(bh_ok) > 0L) min(bh_ok) else NA_real_,
-    median_lrt_p = if (length(lrt_ok) > 0L) stats::median(lrt_ok) else NA_real_,
-    mean_delta_auc = mean_delta,
-    stringsAsFactors = FALSE
-  )
-
   list(
     per_cohort = pc,
-    summary = sm,
-    skipped_cohorts = skipped_cohorts
+    dir_p = dir_p,
+    fisher_p = fisher_p,
+    stouffer_z = stouffer_z,
+    dir_conflict = dir_conflict,
+    min_lrt_p_adj_bh = if (length(bh_ok) > 0L) min(bh_ok) else NA_real_,
+    median_lrt_p = if (length(lrt_ok) > 0L) stats::median(lrt_ok) else NA_real_,
+    mean_delta = if (length(d_ok) > 0L) mean(d_ok) else NA_real_
   )
 }
 
@@ -713,18 +769,19 @@ isTRUE_vec <- function(x) {
                              sig_dir = "<",
                              inf_genes = NULL,
                              method = "zscore",
-                             eff_min_genes = 2L) {
+                             eff_min_genes = 2L,
+                             gene_map = NULL) {
   n_total <- nrow(df_glm)
-  use_fold_gene_prep <- !is.null(expr_sub) && !is.null(sig) &&
-    !is.null(inf_genes) && (method %in% c("zscore", "rank"))
+  use_fold_gene_prep <- .uses_fold_gene_prep(expr_sub, sig, method)
 
   if (use_fold_gene_prep) {
-    parsed_sig <- .parse_signature_genes(
-      sig$genes, sig$genes_up, sig$genes_down, weights = sig$weights
-    )
-    cov_up <- if (length(parsed_sig$genes_up) > 0L) match_genes(expr_sub, parsed_sig$genes_up) else .empty_gene_coverage()
-    cov_dn <- if (length(parsed_sig$genes_down) > 0L) match_genes(expr_sub, parsed_sig$genes_down) else .empty_gene_coverage()
-    cov_inf <- match_genes(expr_sub, inf_genes)
+    if (is.null(gene_map)) {
+      gene_map <- .fold_gene_map(expr_sub, sig, inf_genes)
+    }
+    parsed_sig <- gene_map$parsed_sig
+    cov_up <- gene_map$cov_up
+    cov_dn <- gene_map$cov_dn
+    cov_inf <- gene_map$cov_inf
 
     all_needed <- unique(c(cov_up$found, cov_dn$found, cov_inf$found))
     sub_mat <- expr_sub[all_needed, , drop = FALSE]
@@ -780,7 +837,11 @@ isTRUE_vec <- function(x) {
       raw_sig <- if (!is.null(s_up) && !is.null(s_dn)) s_up - s_dn else if (!is.null(s_up)) s_up else -s_dn
     }
     raw_sig <- orient_score(as.numeric(raw_sig), direction = sig_dir)
-    raw_inf <- as.numeric(colMeans(full_scaled[cov_inf$found, , drop = FALSE], na.rm = TRUE))
+    raw_inf <- if (!is.null(inf_genes)) {
+      as.numeric(colMeans(full_scaled[cov_inf$found, , drop = FALSE], na.rm = TRUE))
+    } else {
+      df_glm$x_inf_raw
+    }
   } else {
     raw_sig <- if ("x_sig_raw" %in% names(df_glm)) df_glm$x_sig_raw else df_glm$sig_score_z
     raw_inf <- if ("x_inf_raw" %in% names(df_glm)) df_glm$x_inf_raw else df_glm$inf_score_z
@@ -811,12 +872,41 @@ isTRUE_vec <- function(x) {
   )
 }
 
+#' Does the CV learn gene-level scaling inside each training fold?
+#'
+#' @noRd
+.uses_fold_gene_prep <- function(expr_sub, sig, method) {
+  !is.null(expr_sub) && !is.null(sig) && (method %in% c("zscore", "rank"))
+}
+
+#' Which matrix rows belong to the signature and to the covariate
+#'
+#' Depends on gene names only, never on expression values, responses or the
+#' fold split, so it is safe to compute once for all folds.
+#'
+#' @noRd
+.fold_gene_map <- function(expr_sub, sig, inf_genes) {
+  parsed_sig <- .parse_signature_genes(
+    sig$genes, sig$genes_up, sig$genes_down, weights = sig$weights
+  )
+  find <- function(genes) {
+    if (length(genes) > 0L) match_genes(expr_sub, genes) else .empty_gene_coverage()
+  }
+  list(
+    parsed_sig = parsed_sig,
+    cov_up = find(parsed_sig$genes_up),
+    cov_dn = find(parsed_sig$genes_down),
+    # Without covariate genes, x_inf_raw is a precomputed single-sample score
+    cov_inf = if (is.null(inf_genes)) .empty_gene_coverage() else match_genes(expr_sub, inf_genes)
+  )
+}
+
 #' Repeated stratified K-fold CV AUC (fold-level paired summary + OOF diagnostic)
 #'
 #' @noRd
 .cv_glm_auc <- function(df_glm,
                         n_folds = 5L,
-                        n_repeats = 5L,
+                        n_repeats = 20L,
                         seed = 42L,
                         expr_sub = NULL,
                         sig = NULL,
@@ -836,6 +926,9 @@ isTRUE_vec <- function(x) {
   }
 
   n <- nrow(df_glm)
+  gene_map <- if (.uses_fold_gene_prep(expr_sub, sig, method)) {
+    .fold_gene_map(expr_sub, sig, inf_genes)
+  }
   run_cv <- function() {
     rep_auc_b <- rep(NA_real_, n_repeats)
     rep_auc_f <- rep(NA_real_, n_repeats)
@@ -869,7 +962,8 @@ isTRUE_vec <- function(x) {
           sig_dir = sig_dir,
           inf_genes = inf_genes,
           method = method,
-          eff_min_genes = eff_min_genes
+          eff_min_genes = eff_min_genes,
+          gene_map = gene_map
         )
         if (is.null(fold_data)) {
           next

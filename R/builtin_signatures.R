@@ -23,24 +23,59 @@
 #' - `min_genes`: integer minimum matched gene threshold (`2L` or `3L`)
 #' - `species`: `"Homo sapiens"`
 #' - `direction`: `"positive"`, `"negative"`, or `"signed"`
-#' - `category`: `"literature_ici"` (published ICI signatures), `"curated_axis"`
+#' - `category`: `"literature_ici"` (published signatures), `"curated_axis"`
 #'   (curator-assembled panels `B7_Immune_Exclusion`, `Checkpoint_Axis`,
-#'   `Myeloid_Suppression`; not validated published ICI signatures), or
-#'   `"negative_control"`
+#'   `Myeloid_Suppression`; not validated published ICI signatures),
+#'   `"negative_control"`, or `"positive_control"` (extended catalog only)
 #' - `derived_from`: character vector of source cohorts (`character(0)` when independent)
 #' - `citation`, `original_reference`: bibliographic reference
 #' - `doi`: persistent DOI or publication identifier
 #' - `pmid`: PubMed identifier when available (empty string otherwise)
 #' - `scoring_compatibility`: compatible `score_signature()` methods
 #' - `known_limitations`: documented biological and methodological caveats
+#' - `biological_category`: short axis label (e.g. `"tls"`, `"mhc_class_ii"`)
+#' - `direction_evidence`: basis of the declared direction. `"published"`
+#'   (reported association with immune checkpoint inhibitor outcome),
+#'   `"published_conditional"` (reported only within a tumor subgroup),
+#'   `"mechanistic"` (biological rationale only), `"control"`, or `NA` for core
+#'   entries, whose basis is described in their reference and limitations
+#' - `control_role`: `"none"`, `"negative_control"` or `"positive_control"`
+#'
+#' @section Core and extended catalog:
+#' `catalog = "core"` (default) returns the original 9 signatures and 3 negative
+#' controls. `catalog = "extended"` appends 15 published signatures and 2
+#' single-gene positive controls (`PosCtrl_CD8A`, `PosCtrl_CXCL9`; category
+#' `"positive_control"`). The default is unchanged because a larger panel changes
+#' the Benjamini-Hochberg family and therefore every adjusted p-value.
+#'
+#' More signatures are not more independent evidence: T-cell and IFN-gamma
+#' signatures are often correlated above 0.9 within a cohort. Directions come
+#' from the cited publications and are never flipped to fit the data. Positive
+#' controls mark a known immune axis; they are not an upper bound on AUC.
+#'
+#' @section Scores that are not included:
+#' * Not a gene-set average, so they need their own implementation: TIDE
+#'   (dysfunction and exclusion model), IMPRES (15 pairwise comparisons), the full
+#'   IPS (weighted category sum) and COX-IS (ratio of two gene sets).
+#' * Gene list not fully verified against an accessible source: EMT/Stroma_core
+#'   (Wang 2018), the Buffa hypoxia metagene, C-ECM (Chakravarthy 2018), the
+#'   Thompson inflammation signature, VIGex and the POPLAR Teff signature.
+#' * Direction not supported: the 10-gene proliferation signature (Pabla 2019)
+#'   performed best at intermediate values, so no monotone direction applies.
+#' * No independent cohort here: the anti-CTLA-4 resistance signature CRMA
+#'   (Shukla 2018) was discovered in `van_allen_2015`, the only anti-CTLA-4 cohort.
 #'
 #' @param include_controls If `TRUE` (default), include real negative
-#'   controls (housekeeping / ribosomal / geNorm). If `FALSE`, return only
-#'   the non-control signatures (`literature_ici` and `curated_axis`).
+#'   controls (housekeeping / ribosomal / geNorm) and, for the extended
+#'   catalog, the positive controls. If `FALSE`, return only the non-control
+#'   signatures (`literature_ici` and `curated_axis`).
+#' @param catalog `"core"` (default) or `"extended"`; see the section below.
 #'
 #' @return Named list of standardized signature definitions.
 #' @export
-get_builtin_signatures <- function(include_controls = TRUE) {
+get_builtin_signatures <- function(include_controls = TRUE,
+                                   catalog = c("core", "extended")) {
+  catalog <- match.arg(catalog)
   gep_weights <- c(
     CCL5 = 0.008346,
     CD27 = 0.072293,
@@ -266,11 +301,15 @@ get_builtin_signatures <- function(include_controls = TRUE) {
     )
   )
 
-  if (isTRUE(include_controls)) {
-    c(lit, ctrl)
-  } else {
-    lit
+  out <- if (isTRUE(include_controls)) c(lit, ctrl) else lit
+  if (identical(catalog, "extended")) {
+    ext <- .extended_signatures()
+    if (!isTRUE(include_controls)) {
+      ext <- ext[vapply(ext, function(s) identical(s$control_role, "none"), logical(1))]
+    }
+    out <- c(out, ext)
   }
+  out
 }
 
 #' Construct a standardized built-in signature metadata entry
@@ -279,7 +318,7 @@ get_builtin_signatures <- function(include_controls = TRUE) {
 .make_builtin_sig <- function(signature_name,
                               genes,
                               direction = c("positive", "negative", "signed"),
-                              category = c("literature_ici", "curated_axis", "negative_control"),
+                              category = c("literature_ici", "curated_axis", "negative_control", "positive_control"),
                               derived_from = character(0),
                               min_genes = 3L,
                               weights = NULL,
@@ -289,7 +328,9 @@ get_builtin_signatures <- function(include_controls = TRUE) {
                               doi = "",
                               pmid = "",
                               scoring_compatibility = c("mean", "zscore", "median", "rank", "ss_rank"),
-                              known_limitations = "") {
+                              known_limitations = "",
+                              biological_category = NA_character_,
+                              direction_evidence = NA_character_) {
   direction <- match.arg(direction)
   category <- match.arg(category)
   genes <- as.character(genes)
@@ -321,6 +362,9 @@ get_builtin_signatures <- function(include_controls = TRUE) {
     doi = as.character(doi)[1],
     pmid = as.character(pmid)[1],
     scoring_compatibility = as.character(scoring_compatibility),
-    known_limitations = as.character(known_limitations)[1]
+    known_limitations = as.character(known_limitations)[1],
+    biological_category = as.character(biological_category)[1],
+    direction_evidence = as.character(direction_evidence)[1],
+    control_role = if (category %in% c("negative_control", "positive_control")) category else "none"
   )
 }

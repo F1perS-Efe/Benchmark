@@ -305,7 +305,7 @@ cohorts:
     n_pfs: 119
     n_pfs_events: 85
     note: String patient_id overlap with van_allen_2015 is 0 (Pat* vs Patient*); both
-      relate to phs000452 — zero string overlap does not prove zero biological overlap.
+      relate to phs000452 -- zero string overlap does not prove zero biological overlap.
     full_transcriptome:
       tier: full_transcriptome
       n_samples: 119

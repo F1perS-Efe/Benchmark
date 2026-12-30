@@ -22,11 +22,18 @@
 #' @param min_n,min_per_class Kucuk kohort esikleri (`roc_auc`).
 #' @param compute_pr PR-AUC hesapla. Varsayilan TRUE.
 #' @param n_boot PR-AUC bootstrap tekrari. Varsayilan 1000; hizli onizleme icin dusurulebilir.
-#' @param compute_null Null permutasyon testi. Varsayilan FALSE.
+#' @param compute_null Null permutasyon testi (competitive random-gene null and
+#'   self-contained label-permutation null). Varsayilan FALSE.
 #' @param n_perm Null permutasyon sayisi. Varsayilan 1000.
 #' @param seed Rastgelelik tohumu (PR bootstrap ve null); hucre basina turetilir.
 #' @param match_expression Null icin ifade-ve-dispersiyon (2D ortalama x SD)
 #'   eslesmeli ornekleme.
+#'
+#' @param compute_purity Estimate tumor purity per cohort and add the purity
+#'   columns below. Default `FALSE` (columns are present but `NA`).
+#' @param progress Optional `function(done, total, dataset, signature)` called
+#'   before each cohort x signature block, for progress display only. It runs
+#'   with the RNG state preserved and cannot change the results.
 #'
 #' @return `data.frame` sonuc tablosu:
 #'   - ROC-AUC: `auc`, `auc_ci_low`, `auc_ci_high`, `auc_var`, `var_zero`, `small_cohort`
@@ -35,6 +42,19 @@
 #'   - Null permutasyon ve FDR aileleri: `null_p` (ham), `null_p_adj_bh`
 #'     (yontem-ici BH), `null_p_adj_bh_global` (tum yontem x imza x kohort
 #'     ailesinde global BH), `background_type`, `universe_size`
+#'   - Label-permutation null: `null_p_label` (raw), `null_p_label_adj_bh`,
+#'     `null_p_label_adj_bh_global` (same two BH families) and
+#'     `null_concordance` (`"both_significant"`, `"neither_significant"`,
+#'     `"competitive_only"`, `"label_only"`; raw p at 0.05)
+#'   - Co-expression diagnostics: `rho_bar_obs`, `rho_bar_null_mean`. See
+#'     [null_permutation_test()] for definitions and limitations.
+#'   - Tumor purity (cohort level, repeated on each row): `purity_auc`,
+#'     `purity_auc_ci_low`, `purity_auc_ci_high` (purity alone; above 0.5 means
+#'     responders are relatively purer), `purity_stromal_coverage_pct`,
+#'     `purity_immune_coverage_pct`, `purity_status`; and per signature
+#'     `purity_cor`, the Spearman correlation of the raw score with purity. See
+#'     [estimate_tumor_purity()] and, for the adjusted test,
+#'     [test_beyond_purity()].
 #'   - Kapsama ve metaveri: `coverage_pct`, `coverage_status`, `low_coverage`,
 #'     `n_alias_rescued`, `signed`, `treatment`, `endpoint_type`,
 #'     `cancer_type`, `normalization`, `power_auc70`, `independent`,
@@ -68,7 +88,9 @@ run_benchmark <- function(signatures,
                           compute_null = FALSE,
                           n_perm = 1000L,
                           seed = 42L,
-                          match_expression = FALSE) {
+                          match_expression = FALSE,
+                          compute_purity = FALSE,
+                          progress = NULL) {
   if (is.null(names(signatures)) || any(!nzchar(names(signatures)))) {
     stop("`signatures` must be a named list.", call. = FALSE)
   }
@@ -111,6 +133,7 @@ run_benchmark <- function(signatures,
 
   rows <- list()
   row_i <- 0L
+  purity_missing <- character(0)
 
   for (ds_name in names(datasets)) {
     ds_raw <- datasets[[ds_name]]
@@ -154,7 +177,7 @@ run_benchmark <- function(signatures,
         }
         for (method in methods) {
           row_i <- row_i + 1L
-          rows[[row_i]] <- list(
+          rows[[row_i]] <- c(list(
             dataset = ds_name,
             signature = sig_name,
             method = method,
@@ -185,6 +208,10 @@ run_benchmark <- function(signatures,
             n_boot_valid = NA_integer_,
             ci_unreliable = NA,
             null_p = NA_real_,
+            null_p_label = NA_real_,
+            null_concordance = NA_character_,
+            rho_bar_obs = NA_real_,
+            rho_bar_null_mean = NA_real_,
             background_type = NA_character_,
             universe_size = NA_integer_,
             power_auc70 = NA_real_,
@@ -206,7 +233,7 @@ run_benchmark <- function(signatures,
             independent = indep_val,
             cohort_n_genes = cohort_n_genes,
             cohort_is_subset = cohort_is_subset
-          )
+          ), .purity_benchmark_cols(NULL))
         }
       }
       next
@@ -216,6 +243,11 @@ run_benchmark <- function(signatures,
     expr_full <- prep$expr_kept
     y_kept <- prep$y_kept
     y_full <- y_kept
+    null_context <- new.env(parent = emptyenv())
+    purity <- if (isTRUE(compute_purity)) .cohort_purity(expr_full, y_kept) else NULL
+    if (!is.null(purity) && identical(purity$diagnostics$status, "invalid")) {
+      purity_missing <- c(purity_missing, paste0(ds_name, ": ", purity$diagnostics$reason))
+    }
 
     cancer <- if (!is.null(ds$sample_meta$cancer)) {
       paste(unique(as.character(ds$sample_meta$cancer)), collapse = ";")
@@ -247,6 +279,13 @@ run_benchmark <- function(signatures,
     }
 
     for (sig_name in names(signatures)) {
+      if (is.function(progress)) {
+        withr::with_preserve_seed(progress(
+          (match(ds_name, names(datasets)) - 1L) * length(signatures) +
+            match(sig_name, names(signatures)) - 1L,
+          length(datasets) * length(signatures), ds_name, sig_name
+        ))
+      }
       sig <- .as_signature(signatures[[sig_name]], name = sig_name)
       sig_dir <- .normalize_roc_direction(sig$direction, default = direction)
 
@@ -340,7 +379,7 @@ run_benchmark <- function(signatures,
           )
         }
 
-        base <- list(
+        base <- c(list(
           dataset = ds_name,
           signature = sig_name,
           method = method,
@@ -380,6 +419,10 @@ run_benchmark <- function(signatures,
           n_boot_valid = NA_integer_,
           ci_unreliable = NA,
           null_p = NA_real_,
+          null_p_label = NA_real_,
+          null_concordance = NA_character_,
+          rho_bar_obs = NA_real_,
+          rho_bar_null_mean = NA_real_,
           background_type = NA_character_,
           universe_size = NA_integer_,
           power_auc70 = NA_real_,
@@ -408,7 +451,7 @@ run_benchmark <- function(signatures,
           independent = NA,
           cohort_n_genes = cohort_n_genes,
           cohort_is_subset = cohort_is_subset
-        )
+        ), .purity_benchmark_cols(purity))
 
         # P0-4: NULL derived_from -> NA (fail-closed); karakter vektor -> case-insensitive
         if (is.null(sig$derived_from)) {
@@ -458,6 +501,12 @@ run_benchmark <- function(signatures,
           next
         }
 
+        if (!is.null(purity) && !identical(purity$diagnostics$status, "invalid")) {
+          base$purity_cor <- suppressWarnings(stats::cor(
+            scores_use, purity$score[names(scores_use)],
+            method = "spearman", use = "complete.obs"
+          ))
+        }
         base$n <- roc_res$n
         base$n_pos <- roc_res$n_pos
         base$n_neg <- roc_res$n_neg
@@ -522,7 +571,7 @@ run_benchmark <- function(signatures,
             character(0)
           }
           null_res <- tryCatch(
-            null_permutation_test(
+            .null_permutation_run(
               mat = expr_full,
               response = y_full,
               n_genes = n_up_f,
@@ -537,7 +586,8 @@ run_benchmark <- function(signatures,
               signature_genes_down = if (length(sig_dn) > 0L) sig_dn else NULL,
               observed_scores = scores_use,
               min_genes = min_genes,
-              weights = sig$weights
+              weights = sig$weights,
+              context = null_context
             ),
             error = function(e) e
           )
@@ -549,6 +599,10 @@ run_benchmark <- function(signatures,
             )
           } else {
             base$null_p <- null_res$null_p
+            base$null_p_label <- null_res$null_p_label
+            base$null_concordance <- null_res$null_concordance
+            base$rho_bar_obs <- null_res$rho_bar_obs
+            base$rho_bar_null_mean <- null_res$rho_bar_null_mean
             base$background_type <- null_res$background_type
             base$universe_size <- null_res$universe_size
           }
@@ -558,6 +612,14 @@ run_benchmark <- function(signatures,
         rows[[row_i]] <- base
       }
     }
+  }
+
+  if (length(purity_missing) > 0L) {
+    warning(
+      "Tumor purity unavailable (columns are NA) for ",
+      paste(purity_missing, collapse = "; "),
+      call. = FALSE
+    )
   }
 
   if (length(rows) == 0L) {
@@ -572,6 +634,14 @@ run_benchmark <- function(signatures,
   out$null_p_adj_bh_global <- NA_real_
   if (isTRUE(compute_null) && "null_p" %in% names(out)) {
     out <- adjust_null_p(out, p_col = "null_p")
+  }
+  # Same BH families for the label-permutation null, in separate columns
+  out$null_p_label_adj_bh <- NA_real_
+  out$null_p_label_adj_bh_global <- NA_real_
+  if (isTRUE(compute_null)) {
+    adj_label <- adjust_null_p(out, p_col = "null_p_label")
+    out$null_p_label_adj_bh <- adj_label$null_p_adj_bh
+    out$null_p_label_adj_bh_global <- adj_label$null_p_adj_bh_global
   }
 
   out

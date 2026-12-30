@@ -58,6 +58,11 @@ load_interpretation_rules <- function(rules_path = NULL) {
 #' @param rules_path Optional path to a custom `interpretation_rules.yml`.
 #' @param datasets Optional named dataset list used only for gene-background
 #'   alerts when `results` lacks `cohort_n_genes` / `cohort_is_subset`.
+#' @param beyond_purity Optional `test_beyond_purity()` output (single result or
+#'   named list per signature). Informs the `beyond_purity_*` card fields and
+#'   alerts; evidence tiers are not affected.
+#' @param threshold_transfer Optional [cross_cohort_transfer()] output, stored in
+#'   `tier2`. Cards, alerts and evidence tiers are not affected.
 #'
 #' @return Named list with `tier1` (executive summary, best signature, decision
 #'   cards, deterministic alerts, plain-language `run_narrative`), `tier2`
@@ -75,7 +80,9 @@ build_report_model <- function(results,
                                beyond_inf = NULL,
                                sd_sens = NULL,
                                rules_path = NULL,
-                               datasets = NULL) {
+                               datasets = NULL,
+                               beyond_purity = NULL,
+                               threshold_transfer = NULL) {
   if (!is.data.frame(results)) {
     stop("`results` must be a data.frame.", call. = FALSE)
   }
@@ -128,6 +135,7 @@ build_report_model <- function(results,
   }
 
   bi_norm <- .normalize_beyond_inf_for_report(beyond_inf)
+  bp_norm <- .normalize_beyond_inf_for_report(beyond_purity)
   cards <- .build_signature_cards(summary_tbl, rules)
   cards <- .enrich_signature_cards(
     cards = cards,
@@ -139,6 +147,7 @@ build_report_model <- function(results,
     active_method = active_method,
     pooled_unstratified = pooled_unstratified
   )
+  cards <- .add_beyond_purity_to_cards(cards, bp_norm, rules)
   best_sig <- .pick_best_signature(cards, rules = rules)
   gene_bg <- .summarize_gene_background(results = results, datasets = datasets)
   alerts <- .evaluate_report_alerts(
@@ -152,6 +161,8 @@ build_report_model <- function(results,
     gene_background = gene_bg,
     signature_cards = cards
   )
+  alerts <- rbind(alerts, .beyond_purity_alerts(bp_norm, rules))
+  alerts <- rbind(alerts, .posctrl_alert(results, active_method, rules))
   skip_summary <- summarize_skip_reasons(results)
 
   params_for_narrative <- params_list
@@ -221,6 +232,8 @@ build_report_model <- function(results,
       endpoint_strata = ep_strata,
       ref_axes = ref_axes,
       beyond_infiltration = bi_norm,
+      beyond_purity = bp_norm,
+      threshold_transfer = threshold_transfer,
       survival = surv_res,
       sd_sensitivity = sd_sens
     ),
@@ -238,6 +251,29 @@ build_report_model <- function(results,
         path = rules$path
       )
     )
+  )
+}
+
+#' @noRd
+.posctrl_alert <- function(results, active_method, rules) {
+  rule <- rules$posctrl_comparison$no_signal_rule
+  if (is.null(rule)) {
+    return(NULL)
+  }
+  margin <- rules$negctrl_comparison$auc_margin
+  margin <- if (is.null(margin)) 0.05 else as.numeric(margin)[1]
+  threshold <- .get_chance_level(rules) + margin
+  cohorts <- .posctrl_silent_cohorts(results, active_method, threshold)
+  if (length(cohorts) == 0L) {
+    return(NULL)
+  }
+  cohorts <- paste(cohorts, collapse = ", ")
+  data.frame(
+    rule_id = rule$id, severity = rule$severity, title = rule$title,
+    message = .render_rule_template(
+      rule$template, list(cohorts = cohorts, threshold = sprintf("%.2f", threshold))
+    ),
+    metric_value = cohorts, stringsAsFactors = FALSE
   )
 }
 
@@ -271,8 +307,13 @@ build_report_model <- function(results,
     null_detail = character(),
     negctrl_status = character(),
     negctrl_detail = character(),
+    control_role = character(),
+    posctrl_status = character(),
+    posctrl_detail = character(),
     beyond_inf_status = character(),
     beyond_inf_detail = character(),
+    beyond_purity_status = character(),
+    beyond_purity_detail = character(),
     sd_sensitive = logical(),
     sd_status = character(),
     sd_detail = character(),
@@ -415,8 +456,13 @@ build_report_model <- function(results,
       null_detail = NA_character_,
       negctrl_status = NA_character_,
       negctrl_detail = NA_character_,
+      control_role = "none",
+      posctrl_status = NA_character_,
+      posctrl_detail = NA_character_,
       beyond_inf_status = NA_character_,
       beyond_inf_detail = NA_character_,
+      beyond_purity_status = NA_character_,
+      beyond_purity_detail = NA_character_,
       sd_sensitive = NA,
       sd_status = NA_character_,
       sd_detail = NA_character_,
@@ -474,17 +520,8 @@ build_report_model <- function(results,
   fdr_thr <- if (!is.null(nc$fdr_threshold)) as.numeric(nc$fdr_threshold)[1] else 0.05
   auc_margin <- if (!is.null(ng$auc_margin)) as.numeric(ng$auc_margin)[1] else 0.05
 
-  builtin_all <- tryCatch(
-    get_builtin_signatures(include_controls = TRUE),
-    error = function(e) list()
-  )
-  neg_ctrl_names <- names(builtin_all)[vapply(builtin_all, function(s) {
-    is.list(s) && identical(s$category, "negative_control")
-  }, logical(1))]
-  neg_ctrl_names <- unique(c(
-    neg_ctrl_names,
-    grep("^NegCtrl_|^Random", as.character(cards$signature), value = TRUE)
-  ))
+  cards$control_role <- .control_role(cards$signature)
+  neg_ctrl_names <- as.character(cards$signature)[cards$control_role == "negative_control"]
 
   neg_ref_auc <- NA_real_
   if (is.data.frame(cards) && length(neg_ctrl_names) > 0L) {
@@ -494,6 +531,10 @@ build_report_model <- function(results,
     }
   }
 
+  pc_rules <- rules$posctrl_comparison
+  pos_auc <- cards$auc_re[cards$control_role == "positive_control" & is.finite(cards$auc_re)]
+  pos_ref_auc <- if (length(pos_auc) > 0L) stats::median(pos_auc) else NA_real_
+
   res_m <- if (is.data.frame(results) && nrow(results) > 0L && "method" %in% names(results)) {
     results[as.character(results$method) == as.character(active_method), , drop = FALSE]
   } else {
@@ -502,7 +543,7 @@ build_report_model <- function(results,
 
   for (i in seq_len(nrow(cards))) {
     sig <- as.character(cards$signature[i])
-    is_neg <- sig %in% neg_ctrl_names || grepl("^NegCtrl_|^Random", sig)
+    is_neg <- identical(cards$control_role[i], "negative_control")
 
     # Coverage
     cov_warn <- FALSE
@@ -603,6 +644,26 @@ build_report_model <- function(results,
       ))
     }
 
+    # Position against the positive controls: context only, never changes a tier.
+    # Rule files written before this block existed have no texts.
+    if (is.list(pc_rules)) {
+      if (!identical(cards$control_role[i], "none")) {
+        cards$posctrl_status[i] <- sprintf("n/a (%s)", sub("_", " ", cards$control_role[i], fixed = TRUE))
+        cards$posctrl_detail[i] <- "Row is itself a control signature."
+      } else if (!is.finite(pos_ref_auc) || !is.finite(cards$auc_re[i])) {
+        cards$posctrl_status[i] <- pc_rules$missing_label
+        cards$posctrl_detail[i] <- pc_rules$missing_template
+      } else {
+        delta_pos <- as.numeric(cards$auc_re[i]) - pos_ref_auc
+        key <- if (delta_pos >= 0) "above" else "below"
+        cards$posctrl_status[i] <- pc_rules[[paste0(key, "_label")]]
+        cards$posctrl_detail[i] <- .render_rule_template(
+          pc_rules[[paste0(key, "_template")]],
+          list(ref_auc = sprintf("%.3f", pos_ref_auc), delta_auc = sprintf("%.3f", delta_pos))
+        )
+      }
+    }
+
     # Beyond infiltration
     if (isTRUE(circ)) {
       cards$beyond_inf_status[i] <- bi_rules$circularity_label
@@ -619,22 +680,16 @@ build_report_model <- function(results,
       } else {
         data.frame()
       }
-      adds <- FALSE
-      if ("adds_independent_value" %in% names(sm_bi)) {
-        adds <- any(sm_bi$adds_independent_value %in% TRUE, na.rm = TRUE)
-      } else if ("min_lrt_p_adj_bh" %in% names(sm_bi)) {
-        adds <- any(is.finite(sm_bi$min_lrt_p_adj_bh) & sm_bi$min_lrt_p_adj_bh < 0.05, na.rm = TRUE)
-      }
-      explor <- FALSE
-      if (nrow(pc_bi) > 0L) {
-        explor <- (("low_epv" %in% names(pc_bi) && any(pc_bi$low_epv %in% TRUE, na.rm = TRUE)) ||
-                     ("high_collinearity" %in% names(pc_bi) && any(pc_bi$high_collinearity %in% TRUE, na.rm = TRUE)) ||
-                     ("exploratory_independent" %in% names(pc_bi) && any(pc_bi$exploratory_independent %in% TRUE, na.rm = TRUE)))
-      }
-      if (isTRUE(adds) && !isTRUE(explor)) {
+      # n_independent counts cohorts passing every gate at once: BH LRT < 0.05,
+      # positive adjusted effect, positive CV delta-AUC and valid diagnostics.
+      adds <- any(sm_bi$n_independent > 0L, na.rm = TRUE)
+      # exploratory_independent: passes the same signal gates but has low EPV or
+      # high VIF. Low EPV / high VIF without a signal is reported as an alert.
+      explor <- any(pc_bi$exploratory_independent %in% TRUE)
+      if (isTRUE(adds)) {
         cards$beyond_inf_status[i] <- bi_rules$pass_label
         cards$beyond_inf_detail[i] <- bi_rules$pass_template
-      } else if (isTRUE(adds) || isTRUE(explor)) {
+      } else if (isTRUE(explor)) {
         cards$beyond_inf_status[i] <- bi_rules$exploratory_label
         cards$beyond_inf_detail[i] <- bi_rules$exploratory_template
       } else {
@@ -743,6 +798,39 @@ build_report_model <- function(results,
   cards
 }
 
+#' Control role of each signature name (`"none"` when it is not a control)
+#'
+#' @noRd
+.control_role <- function(signature) {
+  signature <- as.character(signature)
+  catalog <- tryCatch(
+    get_builtin_signatures(include_controls = TRUE, catalog = "extended"),
+    error = function(e) list()
+  )
+  roles <- vapply(catalog, `[[`, character(1), "control_role")
+  out <- unname(roles[signature])
+  out[is.na(out)] <- "none"
+  out[grepl("^NegCtrl_|^Random", signature)] <- "negative_control"
+  out[grepl("^PosCtrl_", signature)] <- "positive_control"
+  out
+}
+
+#' Cohorts where no positive control exceeds chance by the control margin
+#'
+#' @noRd
+.posctrl_silent_cohorts <- function(results, method, threshold) {
+  if (!is.data.frame(results) || !all(c("dataset", "signature", "auc") %in% names(results))) {
+    return(character(0))
+  }
+  keep <- .control_role(results$signature) == "positive_control" & is.finite(results$auc)
+  if ("method" %in% names(results)) keep <- keep & as.character(results$method) %in% method
+  if (!any(keep)) {
+    return(character(0))
+  }
+  best <- tapply(results$auc[keep], as.character(results$dataset[keep]), max)
+  sort(names(best)[best < threshold], method = "radix")
+}
+
 # Mirrors the row filters of summarize_auc() defaults (independent_only = TRUE,
 # exclude_low_coverage = TRUE) so only cohorts entering the pooled card count.
 #' @noRd
@@ -815,19 +903,11 @@ build_report_model <- function(results,
     return(NULL)
   }
   chance_lvl <- .get_chance_level(rules)
-  builtin_all <- tryCatch(
-    get_builtin_signatures(include_controls = TRUE),
-    error = function(e) list()
-  )
-  neg_ctrl_names <- names(builtin_all)[vapply(builtin_all, function(s) {
-    is.list(s) && identical(s$category, "negative_control")
-  }, logical(1))]
-  is_neg_ctrl <- (valid$signature %in% neg_ctrl_names) |
-    grepl("^NegCtrl_|^Random", valid$signature)
+  is_ctrl <- .control_role(valid$signature) != "none"
   if ("category" %in% names(valid)) {
-    is_neg_ctrl <- is_neg_ctrl | (valid$category == "negative_control")
+    is_ctrl <- is_ctrl | (valid$category %in% c("negative_control", "positive_control"))
   }
-  valid <- valid[!is_neg_ctrl, , drop = FALSE]
+  valid <- valid[!is_ctrl, , drop = FALSE]
   if (nrow(valid) == 0L) {
     return(NULL)
   }
@@ -1110,6 +1190,29 @@ build_report_model <- function(results,
             paste(bgs, collapse = ", ")
           ),
           paste(bgs, collapse = ",")
+        )
+      }
+    }
+    if ("null_concordance" %in% names(results)) {
+      conc <- as.character(results$null_concordance)
+      n_comp <- sum(conc %in% "competitive_only")
+      n_label <- sum(conc %in% "label_only")
+      n_eval <- sum(!is.na(conc))
+      if (n_comp + n_label > 0L) {
+        add_direct_alert(
+          "NULL-DISAGREEMENT",
+          "warning",
+          "Competitive and label-permutation nulls disagree",
+          sprintf(
+            paste0(
+              "%d of %d evaluated result rows differ at raw p = 0.05: %d significant only against random gene sets ",
+              "(competitive_only; association with response is not supported by label permutation) and %d only under ",
+              "label permutation (label_only; associated, but not more than random gene sets). ",
+              "Compare rho_bar_obs with rho_bar_null_mean. Evidence tiers use null_p_adj_bh only."
+            ),
+            n_comp + n_label, n_eval, n_comp, n_label
+          ),
+          sprintf("competitive_only=%d,label_only=%d", n_comp, n_label)
         )
       }
     }
