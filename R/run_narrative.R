@@ -111,13 +111,14 @@ format_cohort_choice_labels <- function(registry_path = NULL) {
 #' Keeps checkbox values as signature IDs while showing a short category cue
 #' (literature vs negative control; weighted when coefficients exist).
 #'
-#' @param include_controls Passed to [get_builtin_signatures()].
+#' @param include_controls,catalog Passed to [get_builtin_signatures()].
 #'
 #' @return Named character vector: names are display labels, values are
 #'   signature IDs.
 #' @export
-format_signature_choice_labels <- function(include_controls = TRUE) {
-  sigs <- get_builtin_signatures(include_controls = include_controls)
+format_signature_choice_labels <- function(include_controls = TRUE,
+                                           catalog = c("core", "extended")) {
+  sigs <- get_builtin_signatures(include_controls = include_controls, catalog = match.arg(catalog))
   if (length(sigs) == 0L) {
     return(character(0))
   }
@@ -130,6 +131,8 @@ format_signature_choice_labels <- function(include_controls = TRUE) {
     }
     cue <- if (identical(catg, "negative_control")) {
       "negative control"
+    } else if (identical(catg, "positive_control")) {
+      "positive control"
     } else if (identical(catg, "curated_axis")) {
       "curated axis"
     } else {
@@ -147,7 +150,7 @@ format_signature_choice_labels <- function(include_controls = TRUE) {
 #' Compact biology + limitation lines for selected signatures
 #'
 #' @param signature_names Character vector of built-in signature IDs.
-#' @param include_controls Whether to search negative-control definitions too.
+#' @param include_controls Whether to search control definitions too.
 #' @param max_limitation_chars Truncate long limitation strings for UI calm.
 #'
 #' @return Character vector of plain-English lines (may be length 0).
@@ -160,7 +163,7 @@ format_signature_context_lines <- function(signature_names,
   if (length(signature_names) == 0L) {
     return(character(0))
   }
-  sigs <- get_builtin_signatures(include_controls = include_controls)
+  sigs <- get_builtin_signatures(include_controls = include_controls, catalog = "extended")
   max_limitation_chars <- as.integer(max_limitation_chars)[1]
   if (!is.finite(max_limitation_chars) || max_limitation_chars < 40L) {
     max_limitation_chars <- 180L
@@ -380,8 +383,12 @@ format_run_narrative <- function(results,
   if (is.data.frame(best_signature) && nrow(best_signature) > 0L) {
     best <- best_signature[1, , drop = FALSE]
   } else if (is.data.frame(signature_cards) && nrow(signature_cards) > 0L) {
-    # Prefer first Strong/Moderate independent-looking card if best missing
-    best <- signature_cards[1, , drop = FALSE]
+    # Prefer first Strong/Moderate independent-looking card if best missing;
+    # a positive control is a reference and never leads
+    cand <- signature_cards[
+      .control_role(signature_cards$signature) != "positive_control", , drop = FALSE
+    ]
+    if (nrow(cand) > 0L) best <- cand[1, , drop = FALSE]
   }
   if (is.null(best)) {
     return(paste(

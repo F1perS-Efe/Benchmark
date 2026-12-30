@@ -4,12 +4,18 @@
 \alias{get_builtin_signatures}
 \title{Built-in literature ICI signature panel (+ optional negative controls)}
 \usage{
-get_builtin_signatures(include_controls = TRUE)
+get_builtin_signatures(
+  include_controls = TRUE,
+  catalog = c("core", "extended")
+)
 }
 \arguments{
 \item{include_controls}{If \code{TRUE} (default), include real negative
-controls (housekeeping / ribosomal / geNorm). If \code{FALSE}, return only
-the non-control signatures (\code{literature_ici} and \code{curated_axis}).}
+controls (housekeeping / ribosomal / geNorm) and, for the extended
+catalog, the positive controls. If \code{FALSE}, return only the non-control
+signatures (\code{literature_ici} and \code{curated_axis}).}
+
+\item{catalog}{\code{"core"} (default) or \code{"extended"}; see the section below.}
 }
 \value{
 Named list of standardized signature definitions.
@@ -40,15 +46,52 @@ Ayers/Cristescu 18-gene \code{T_Cell_Inflamed_GEP} where \code{CD276 = -0.023900
 \item \code{min_genes}: integer minimum matched gene threshold (\code{2L} or \code{3L})
 \item \code{species}: \code{"Homo sapiens"}
 \item \code{direction}: \code{"positive"}, \code{"negative"}, or \code{"signed"}
-\item \code{category}: \code{"literature_ici"} (published ICI signatures), \code{"curated_axis"}
+\item \code{category}: \code{"literature_ici"} (published signatures), \code{"curated_axis"}
 (curator-assembled panels \code{B7_Immune_Exclusion}, \code{Checkpoint_Axis},
-\code{Myeloid_Suppression}; not validated published ICI signatures), or
-\code{"negative_control"}
+\code{Myeloid_Suppression}; not validated published ICI signatures),
+\code{"negative_control"}, or \code{"positive_control"} (extended catalog only)
 \item \code{derived_from}: character vector of source cohorts (\code{character(0)} when independent)
 \item \code{citation}, \code{original_reference}: bibliographic reference
 \item \code{doi}: persistent DOI or publication identifier
 \item \code{pmid}: PubMed identifier when available (empty string otherwise)
 \item \code{scoring_compatibility}: compatible \code{score_signature()} methods
 \item \code{known_limitations}: documented biological and methodological caveats
+\item \code{biological_category}: short axis label (e.g. \code{"tls"}, \code{"mhc_class_ii"})
+\item \code{direction_evidence}: basis of the declared direction. \code{"published"}
+(reported association with immune checkpoint inhibitor outcome),
+\code{"published_conditional"} (reported only within a tumor subgroup),
+\code{"mechanistic"} (biological rationale only), \code{"control"}, or \code{NA} for core
+entries, whose basis is described in their reference and limitations
+\item \code{control_role}: \code{"none"}, \code{"negative_control"} or \code{"positive_control"}
 }
 }
+\section{Core and extended catalog}{
+
+\code{catalog = "core"} (default) returns the original 9 signatures and 3 negative
+controls. \code{catalog = "extended"} appends 15 published signatures and 2
+single-gene positive controls (\code{PosCtrl_CD8A}, \code{PosCtrl_CXCL9}; category
+\code{"positive_control"}). The default is unchanged because a larger panel changes
+the Benjamini-Hochberg family and therefore every adjusted p-value.
+
+More signatures are not more independent evidence: T-cell and IFN-gamma
+signatures are often correlated above 0.9 within a cohort. Directions come
+from the cited publications and are never flipped to fit the data. Positive
+controls mark a known immune axis; they are not an upper bound on AUC.
+}
+
+\section{Scores that are not included}{
+
+\itemize{
+\item Not a gene-set average, so they need their own implementation: TIDE
+(dysfunction and exclusion model), IMPRES (15 pairwise comparisons), the full
+IPS (weighted category sum) and COX-IS (ratio of two gene sets).
+\item Gene list not fully verified against an accessible source: EMT/Stroma_core
+(Wang 2018), the Buffa hypoxia metagene, C-ECM (Chakravarthy 2018), the
+Thompson inflammation signature, VIGex and the POPLAR Teff signature.
+\item Direction not supported: the 10-gene proliferation signature (Pabla 2019)
+performed best at intermediate values, so no monotone direction applies.
+\item No independent cohort here: the anti-CTLA-4 resistance signature CRMA
+(Shukla 2018) was discovered in \code{van_allen_2015}, the only anti-CTLA-4 cohort.
+}
+}
+

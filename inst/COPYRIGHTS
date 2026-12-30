@@ -10,5 +10,15 @@ File: inst/extdata/estimate_genes.tsv
     whose inst/COPYRIGHTS states for the upstream ESTIMATE package:
     Copyright 2013-2016, MD Anderson Cancer Center (MDACC); License: GPL-2.
 
+File: inst/extdata/signature_catalog.tsv
+  Gene symbols of published signatures; each source is cited in
+  get_builtin_signatures(catalog = "extended").
+  Hallmark_EMT and Hallmark_Hypoxia are MSigDB hallmark gene sets M5930 and
+    M5891, release 2026.1.Hs (Liberzon A, et al. Cell Syst 2015;1:417-425).
+    Copyright (c) 2004-2026 Broad Institute, Inc., Massachusetts Institute of
+    Technology, and Regents of the University of California; License: CC BY 4.0.
+    Change made: symbols updated to current HGNC symbols.
+  TLS_Cabrita was obtained from bhklab/SignatureSets (MIT License).
+
 The scoring code in R/tumor_purity.R is an independent implementation of the
 published algorithm; no source code was copied from either package.

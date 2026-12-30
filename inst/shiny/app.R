@@ -4,7 +4,7 @@
 data(datasets_ici, package = "SigBenchR", envir = environment())
 data(signatures_demo, package = "SigBenchR", envir = environment())
 
-.builtin_sigs_ui <- SigBenchR::get_builtin_signatures(include_controls = TRUE)
+.builtin_sigs_ui <- SigBenchR::get_builtin_signatures(include_controls = TRUE, catalog = "extended")
 .builtin_sigs_pool <- c(
   .builtin_sigs_ui,
   signatures_demo[setdiff(names(signatures_demo), names(.builtin_sigs_ui))]
@@ -687,7 +687,7 @@ ui <- shiny::fluidPage(
         shiny::checkboxGroupInput(
           "sig_choice", "Built-in signatures",
           choices = tryCatch(
-            SigBenchR::format_signature_choice_labels(include_controls = TRUE),
+            SigBenchR::format_signature_choice_labels(include_controls = TRUE, catalog = "extended"),
             error = function(e) names(.builtin_sigs_ui)
           ),
           selected = intersect(
@@ -704,7 +704,11 @@ ui <- shiny::fluidPage(
         ),
         shiny::tags$p(
           class = "sb-hint",
-          "Include at least one NegCtrl_* signature when you want specificity checks on the Verdict cards."
+          "Include at least one NegCtrl_* signature when you want specificity checks on the Verdict cards. PosCtrl_* genes show whether a cohort carries a known immune signal at all."
+        ),
+        shiny::tags$p(
+          class = "sb-hint",
+          "Every added signature enlarges the FDR family, and T-cell / IFN-gamma signatures are strongly correlated with each other."
         ),
         shiny::tags$details(
           class = "sb-acc",

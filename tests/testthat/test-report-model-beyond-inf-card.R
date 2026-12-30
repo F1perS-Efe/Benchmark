@@ -66,3 +66,47 @@ test_that("a non-positive CV delta-AUC blocks the pass label", {
   expect_lt(bi$summary$min_lrt_p_adj_bh, 0.05)
   expect_identical(bi_card(bi)$beyond_inf_status, "No clear added value")
 })
+
+# Cards built from per-cohort rows with chosen gates (p, beta and delta-AUC
+# decide whether a signal exists; low_epv / high_collinearity qualify it).
+gate_bi <- function(p, beta = 1, delta = 0.05, low_epv = FALSE, high_vif = FALSE) {
+  n <- length(p)
+  pc <- data.frame(
+    cohort = paste0("C", seq_len(n)), n = 100L, converged = TRUE, separation_flag = FALSE,
+    analysis_status = "ok", lrt_p = p, lrt_p_adj_bh = NA_real_, beta_adjusted = beta,
+    delta_auc_combined = delta, low_epv = low_epv, high_collinearity = high_vif,
+    epv = ifelse(low_epv, 3, 20), vif = ifelse(high_vif, 6, 1.2)
+  )
+  syn <- .synthesize_beyond_cohorts(pc, delta_col = "delta_auc_combined")
+  list(
+    per_cohort = syn$per_cohort,
+    summary = data.frame(
+      signature = "SIG", n_independent = sum(syn$per_cohort$adds_independent_value),
+      min_lrt_p_adj_bh = syn$min_lrt_p_adj_bh
+    )
+  )
+}
+
+test_that("low EPV or high VIF without a signal is not called an exploratory signal", {
+  for (bi in list(gate_bi(0.6, low_epv = TRUE), gate_bi(0.6, high_vif = TRUE))) {
+    expect_false(any(bi$per_cohort$exploratory_independent))
+    expect_identical(bi_card(bi)$beyond_inf_status, "No clear added value")
+  }
+  # Significant but in the wrong direction is not a signal either
+  expect_identical(
+    bi_card(gate_bi(1e-4, beta = -1, low_epv = TRUE))$beyond_inf_status, "No clear added value"
+  )
+})
+
+test_that("a signal qualified by low EPV or high VIF is exploratory", {
+  for (bi in list(gate_bi(1e-4, low_epv = TRUE), gate_bi(1e-4, high_vif = TRUE))) {
+    expect_true(bi$per_cohort$exploratory_independent)
+    expect_identical(bi_card(bi)$beyond_inf_status, "Exploratory beyond-infiltration signal")
+  }
+})
+
+test_that("low EPV in another cohort does not downgrade a cohort passing every gate", {
+  bi <- gate_bi(c(1e-4, 0.6), low_epv = c(FALSE, TRUE))
+  expect_identical(bi$summary$n_independent, 1L)
+  expect_identical(bi_card(bi)$beyond_inf_status, "Adds value beyond infiltration")
+})

@@ -219,6 +219,39 @@ delta-AUC. It now uses `n_independent`.
 
 ---
 
+## Package 3 -- Extended catalog and positive controls (IMPLEMENTED, 2026-12-30)
+
+`get_builtin_signatures(catalog = "extended")` adds 15 published signatures and
+2 single-gene positive controls. The default panel is unchanged.
+
+Measured on the 7 cached full cohorts (zscore):
+
+- Coverage of every new signature is at least 83% in every cohort.
+- **Redundancy.** For 26 signatures and controls the effective number of
+  independent scores (participation ratio of the correlation matrix) is only 2.0
+  to 3.9 per cohort. A larger panel makes the FDR family larger, not the evidence
+  broader.
+- **Positive controls are weak in absolute terms.** Pooled AUC is 0.59 for CD8A
+  and 0.61 for CXCL9, against 0.48-0.52 for the negative controls. Neither
+  exceeds 0.55 in `hugo_2016` or `braun_2020`, so near-chance results there are
+  not informative.
+- **Negative-direction signatures are near chance** (pooled AUC 0.47-0.53). Their
+  directions are published or mechanistic and were not adjusted to the data. AUC
+  was not used to select signatures.
+
+Open limitations:
+
+1. The published associations of `Pan_F_TBRS` and `Hallmark_EMT` are conditional
+   on immune phenotype. The package has no interaction test for this.
+2. `CCN2` and `RFLNB` are missing from several cohort matrices under both current
+   and previous symbols, which suggests loss during matrix construction.
+3. The `TLS_Cabrita` list was checked against secondary sources only.
+
+The beyond-infiltration card also showed "Exploratory ... signal" for low EPV or
+high VIF alone. This is **fixed**: it now requires `exploratory_independent`.
+
+---
+
 ## Not defects
 
 `R CMD check`-relevant structure, cohort cache integrity (including mocked

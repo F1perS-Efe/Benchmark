@@ -1,4 +1,4 @@
-version: "1.4.0"
+version: "1.5.0"
 
 primary_method: "zscore"
 
@@ -85,6 +85,19 @@ negctrl_comparison:
   fail_template: "Pooled AUC is within {auc_margin} of NegCtrl reference (delta = {delta_auc}); treat biological specificity cautiously."
   missing_template: "No NegCtrl_* signatures were included in this run for comparison."
 
+posctrl_comparison:
+  above_label: "At or above positive controls"
+  below_label: "Below positive controls"
+  missing_label: "No PosCtrl in run"
+  above_template: "Pooled AUC is at or above the positive-control reference ({ref_auc}; delta = {delta_auc}). Positive controls are a reference point, not an upper bound."
+  below_template: "Pooled AUC is below the positive-control reference ({ref_auc}; delta = {delta_auc}). Uncertainty of the difference is not tested here."
+  missing_template: "No evaluable PosCtrl_* signature for comparison (extended catalog)."
+  no_signal_rule:
+    id: "POSCTRL-NO-SIGNAL"
+    severity: "info"
+    title: "Positive controls show no signal in some cohorts"
+    template: "All positive controls in the run have AUC below {threshold} in: {cohorts}. Near-chance results of other signatures in these cohorts are not evidence of absence."
+
 beyond_infiltration:
   pass_label: "Adds value beyond infiltration"
   fail_label: "No clear added value"
@@ -93,7 +106,7 @@ beyond_infiltration:
   circularity_label: "Circularity with reference axis"
   pass_template: "Adjusted LRT suggests independent predictive value beyond the reference infiltration axis."
   fail_template: "No cohort met all criteria for value beyond infiltration (BH-adjusted LRT p < 0.05, positive adjusted effect and positive CV delta-AUC)."
-  exploratory_template: "Beyond-infiltration signal is exploratory (low EPV, collinearity, or unstable CV)."
+  exploratory_template: "Beyond-infiltration signal is exploratory: the cohort(s) meeting the significance, direction and delta-AUC criteria have low EPV or high collinearity."
   unevaluable_template: "Beyond-infiltration test was not available for this signature."
   circularity_template: "High gene overlap with a reference immune axis; correlation/beyond-infiltration claims are circular."
   stouffer_note: "Directional Stouffer Z signs each cohort from adjusted logistic beta (beta_adjusted), not from CV delta_auc; beta and delta_auc can disagree within a cohort."

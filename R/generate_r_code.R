@@ -191,10 +191,14 @@ generate_r_code <- function(signature_name = "Cytokine-5",
   }
 
   demo_sig_names <- c("Cytokine-5", "IFNG6", "Random3")
-  builtin_pool <- tryCatch(
-    get_builtin_signatures(include_controls = TRUE),
-    error = function(e) list()
-  )
+  core_pool <- get_builtin_signatures(include_controls = TRUE)
+  builtin_pool <- get_builtin_signatures(include_controls = TRUE, catalog = "extended")
+  # Core-only selections keep the original call text
+  builtin_call <- if (all(intersect(demo_names, names(builtin_pool)) %in% names(core_pool))) {
+    "builtin_sigs <- get_builtin_signatures(include_controls = TRUE)"
+  } else {
+    "builtin_sigs <- get_builtin_signatures(include_controls = TRUE, catalog = \"extended\")"
+  }
   all_known_sigs <- union(demo_sig_names, names(builtin_pool))
   unknown_sigs <- if (use_demo) setdiff(demo_names, all_known_sigs) else character(0)
   use_demo_only <- use_demo && all(demo_names %in% demo_sig_names)
@@ -280,13 +284,13 @@ generate_r_code <- function(signature_name = "Cytokine-5",
     } else if (use_builtin_only) {
       lines <- c(
         lines,
-        paste0("builtin_sigs <- get_builtin_signatures(include_controls = TRUE)"),
+        builtin_call,
         paste0("sigs <- builtin_sigs[", fmt_chr_vec(demo_names), "]")
       )
     } else {
       lines <- c(
         lines,
-        "builtin_sigs <- get_builtin_signatures(include_controls = TRUE)",
+        builtin_call,
         "extra_demo <- signatures_demo[setdiff(names(signatures_demo), names(builtin_sigs))]",
         "all_sigs <- c(builtin_sigs, extra_demo)",
         paste0("sigs <- all_sigs[", fmt_chr_vec(demo_names), "]")

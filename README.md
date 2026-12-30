@@ -79,7 +79,7 @@ SigBenchR::run_app()
 SigBenchR::run_app(allow_upload = TRUE)
 ```
 
-Shiny arayüzü varsayılan olarak tüm yerleşik literatür imzalarını ve gerçek negatif kontrolleri (`get_builtin_signatures(include_controls = TRUE)`), tek yönlü veya işaretli (`genes_up` / `genes_down`) özel imza girişini ve `van_allen_2015`, `hugo_2016`, `riaz_2017`, `gide_2019` kohortlarını sunar. Tüm sekmeler, grafikler, kopyalanabilir R kodu, HTML rapor (`download_report`), JSON manifest (`download_manifest`) ve Publication Bundle (`download_pub_bundle`) yalnızca son çalıştırılan **değişmez (immutable) `results()` snapshot** nesnesinden beslenir ve aynı deterministik `reproducibility_hash` (MD5) değerini paylaşır.
+Shiny arayüzü genişletilmiş kataloğun tamamını (24 imza, 3 negatif ve 2 pozitif kontrol; `get_builtin_signatures(catalog = "extended")`), tek yönlü veya işaretli (`genes_up` / `genes_down`) özel imza girişini ve `van_allen_2015`, `hugo_2016`, `riaz_2017`, `gide_2019` kohortlarını sunar. Tüm sekmeler, grafikler, kopyalanabilir R kodu, HTML rapor (`download_report`), JSON manifest (`download_manifest`) ve Publication Bundle (`download_pub_bundle`) yalnızca son çalıştırılan **değişmez (immutable) `results()` snapshot** nesnesinden beslenir ve aynı deterministik `reproducibility_hash` (MD5) değerini paylaşır.
 
 ## Temel Bilimsel ve İstatistiksel Özellikler
 

@@ -1,5 +1,22 @@
 # SigBenchR (development version)
 
+* **Extended signature catalog:** `get_builtin_signatures(catalog = "extended")`
+  adds 15 published signatures (10 positive, 5 negative direction) with DOI,
+  PMID and `direction_evidence`, for 29 entries in total. The default
+  (`catalog = "core"`) is unchanged, so existing FDR families keep their size.
+  TIDE, IMPRES, the full IPS and COX-IS are excluded because they are not gene
+  averages; see the help page for all exclusions.
+* **Positive controls:** `PosCtrl_CD8A` and `PosCtrl_CXCL9` (category
+  `"positive_control"`). Verdict cards gain `control_role`, `posctrl_status` and
+  `posctrl_detail`; the new alert `POSCTRL-NO-SIGNAL` lists cohorts where no
+  positive control shows signal. Evidence tiers are unchanged, and a positive
+  control is never reported as the best signature.
+* Fixed the "Exploratory beyond-infiltration signal" label, which appeared for
+  any cohort with low EPV or high VIF even without a signal. It now requires at
+  least one cohort with `exploratory_independent`. A cohort that passes every
+  gate is no longer downgraded by low EPV in another cohort.
+* Interpretation rules version 1.5.0 (added `posctrl_comparison`), which changes
+  the rules MD5 and therefore `reproducibility_hash`.
 * **Tumor purity:** new `estimate_tumor_purity()` computes ESTIMATE stromal,
   immune and relative purity scores (Yoshihara et al. 2013) in base R, with no
   new dependency. The Affymetrix-calibrated purity value is descriptive only for

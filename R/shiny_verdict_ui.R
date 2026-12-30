@@ -129,6 +129,7 @@ render_verdict_cards <- function(cards, glossary = NULL) {
       list(
         detail_line("Null", row$null_detail[1]),
         detail_line("NegCtrl", row$negctrl_detail[1]),
+        if ("posctrl_detail" %in% names(row)) detail_line("PosCtrl", row$posctrl_detail[1]),
         detail_line("Beyond infiltration", row$beyond_inf_detail[1]),
         if ("beyond_purity_detail" %in% names(row)) {
           detail_line("Beyond purity", row$beyond_purity_detail[1])
@@ -171,6 +172,7 @@ render_verdict_cards <- function(cards, glossary = NULL) {
         class = "sb-verdict-pills",
         pill("Null", row$null_status[1]),
         pill("NegCtrl", row$negctrl_status[1]),
+        if ("posctrl_status" %in% names(row)) pill("PosCtrl", row$posctrl_status[1]),
         pill("Infiltration", row$beyond_inf_status[1]),
         if ("beyond_purity_status" %in% names(row)) {
           pill("Purity", row$beyond_purity_status[1])
