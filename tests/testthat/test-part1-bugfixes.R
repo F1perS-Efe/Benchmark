@@ -121,7 +121,7 @@ test_that("BUG-04 & BUG-05: beyond_infiltration suppresses 95% CI when < 20 CV s
     info = list(normalization = "TPM", scale = "log2")
   )
 
-  # Default n_repeats = 5L (< 20 repeats) -> delta_auc_ci_low / high are NA, delta_min / max are finite
+  # Explicit n_repeats = 5L (< 20 repeats) -> delta_auc_ci_low / high are NA, delta_min / max are finite
   res5 <- test_beyond_infiltration(
     datasets = list(c1 = ds),
     signature = list(genes = sig_genes, direction = "<"),

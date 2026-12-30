@@ -52,7 +52,11 @@
 #' @param apply_log2 Passed to [prepare_expression()]. Default `TRUE`.
 #' @param min_genes Minimum matched signature genes per cohort. Default `2L`.
 #' @param n_folds Number of stratified CV folds for out-of-fold AUC. Default `5L`.
-#' @param n_repeats Number of repeated stratified CV splits. Default `5L`.
+#' @param n_repeats Number of repeated stratified CV splits. Default `20L`
+#'   (was `5L` up to 0.5.2). With fewer than 20 valid repeats
+#'   `delta_auc_ci_low` / `delta_auc_ci_high` are `NA` and the point estimate
+#'   can change sign between seeds. The interval describes variability across
+#'   CV splits, not sampling uncertainty of the cohort.
 #' @param seed RNG seed for CV fold splits (`withr::with_seed()`). Default `42L`.
 #'
 #' @return A list with `per_cohort` (`data.frame`), `summary` (`data.frame`
@@ -71,7 +75,7 @@ test_beyond_infiltration <- function(datasets,
                                      apply_log2 = TRUE,
                                      min_genes = 2L,
                                      n_folds = 5L,
-                                     n_repeats = 5L,
+                                     n_repeats = 20L,
                                      seed = 42L) {
   if (is.null(names(datasets)) || any(!nzchar(names(datasets)))) {
     stop("`datasets` must be a named list.", call. = FALSE)
@@ -816,7 +820,7 @@ isTRUE_vec <- function(x) {
 #' @noRd
 .cv_glm_auc <- function(df_glm,
                         n_folds = 5L,
-                        n_repeats = 5L,
+                        n_repeats = 20L,
                         seed = 42L,
                         expr_sub = NULL,
                         sig = NULL,

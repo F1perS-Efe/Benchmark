@@ -116,6 +116,24 @@ exactly like a real signature — and the null contains nothing comparably tight
 therefore cannot detect this bias by construction. None of the 2125 passing
 assertions covers it.
 
+**Correction (2026-12-30, Package 1)**
+
+The variance argument above does not explain the bias on its own. AUC is
+invariant to score scale, so a low-variance mean score is not pulled towards
+0.5. In simulation (label-independent module, rho-bar 0.7, n = 40, k = 10, 500
+runs), rejection rates at p <= 0.05 were:
+
+| Background correlation | Competitive | Label permutation |
+|---:|---:|---:|
+| 0.0 | 0.054 | 0.044 |
+| 0.1 | 0.184 | 0.060 |
+| 0.3 | 0.284 | 0.042 |
+
+The competitive null is inflated when *background* genes share a common factor:
+random-set AUCs then cluster (SD 0.091 at 0.0, 0.042 at 0.3) and the null is too
+narrow. Items 1 and 2 below are implemented; item 3 is still open, so the
+competitive p-value itself is not corrected.
+
 **Suggested direction**
 
 1. Report observed rho-bar and the null draws' rho-bar per signature x cohort as

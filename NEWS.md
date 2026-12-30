@@ -1,3 +1,24 @@
+# SigBenchR (development version)
+
+* **Label-permutation null:** `null_permutation_test()` and
+  `run_benchmark(compute_null = TRUE)` now report a self-contained null
+  (signature fixed, response labels permuted) next to the existing random-gene
+  null: `null_p_label`, `null_p_label_adj_bh`, `null_p_label_adj_bh_global`.
+  `null_concordance` marks rows where the two disagree at raw p = 0.05.
+  Existing `null_p` values and evidence tiers are unchanged.
+* **Inter-gene correlation diagnostics:** new columns `rho_bar_obs` and
+  `rho_bar_null_mean`. Random draws are not matched on rho-bar; the competitive
+  null can still be anti-conservative when background genes are co-expressed.
+* **Changed default:** `test_beyond_infiltration(n_repeats = )` is now `20L`
+  (was `5L`), because the point estimate could change sign between seeds and no
+  interval was available. `delta_auc_combined`, and therefore
+  `adds_independent_value`, may differ from earlier versions; pass
+  `n_repeats = 5L` to reproduce old results. Cross-validation takes about 3.5
+  times longer.
+* Fixed the `match_failed` counter in `null_permutation_test()`, which always
+  returned 0 (and wrote to the global environment) when expression-matched draws
+  failed. p-values are unaffected.
+
 # SigBenchR 0.5.2
 
 * **Zenodo v2.0 cohort registry:** `cohort_registry.yml` lists 7 cohorts

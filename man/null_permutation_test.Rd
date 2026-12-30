@@ -65,7 +65,13 @@ fallback kullanir.}
 \value{
 Liste: \code{obs_auc}, \code{null_aucs}, \code{null_p}, \code{n_perm}, \code{n_genes},
 \code{n_genes_effective}, \code{pool_size}, \code{universe_size}, \code{partial_background},
-\code{background_type}, \code{seed}.
+\code{background_type}, \code{match_failed}, \code{seed}; label permutation:
+\code{null_p_label}, \code{null_aucs_label}, \code{null_concordance}
+(\code{"both_significant"}, \code{"neither_significant"}, \code{"competitive_only"},
+\code{"label_only"} or \code{NA}); co-expression: \code{rho_bar_obs}, \code{rho_bar_null}
+(one value per scored draw), \code{rho_bar_null_mean}. If the gene pool is too
+small, competitive fields are \code{NA} but label-permutation fields are still
+computed.
 }
 \description{
 Bulunan imza gen sayisi kadar rastgele gen seti skorlanir; gozlenen AUC
@@ -91,4 +97,41 @@ Yalnizca down kolu (\code{n_genes = 0}, \code{n_genes_down >= 1}) icin skor \cod
 (\code{ss_rank} icin azalan sira \code{s_down}) uretilir.
 Surekli agirlikli (\code{weights}) imzalar icin her rastgele cekilis ayni pozitif ve
 negatif katsayi buyukluk dagilimiyla (\code{w_up}, \code{w_dn}) agirliklandirilir.
+}
+\section{Competitive and self-contained nulls}{
+
+Two one-sided empirical p-values with the same direction and \code{n_perm} are
+returned. They answer different questions (Goeman and Buhlmann 2007):
+\itemize{
+\item \code{null_p} (competitive): is this gene set special among random gene sets?
+Its reference draws treat genes as the sampling unit. When background genes
+share co-expression, the null AUC distribution is too narrow and Type-I
+error can exceed the nominal level.
+\item \code{null_p_label} (self-contained): is the fixed signature score associated
+with response at all? Response labels are permuted with class sizes held
+constant, so gene-gene correlation does not affect its calibration. It
+assumes exchangeable samples and does not adjust for confounders such as
+tumor purity, batch or treatment.
+}
+
+\code{null_concordance} compares both raw p-values at 0.05. It is \code{NA} when either
+p-value is missing or when too few permutations were run to reach 0.05.
+}
+
+\section{Inter-gene correlation (rho-bar)}{
+
+\code{rho_bar_obs} and \code{rho_bar_null} are mean pairwise Pearson correlations of
+the expression values over samples with a known response. For signed
+signatures, down-arm genes are multiplied by -1 first, matching how they
+enter the score. Correlation is not adjusted for response, so a strong true
+signal also raises it. A gap between observed and null values is a
+diagnostic, not a correction: draws are not matched on rho-bar.
+}
+
+\references{
+Goeman JJ, Buhlmann P (2007). Analyzing gene expression data in terms of
+gene sets: methodological issues. Bioinformatics 23(8):980-987.
+
+Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting for
+inter-gene correlation. Nucleic Acids Research 40(17):e133.
 }

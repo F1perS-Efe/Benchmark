@@ -22,7 +22,8 @@
 #' @param min_n,min_per_class Kucuk kohort esikleri (`roc_auc`).
 #' @param compute_pr PR-AUC hesapla. Varsayilan TRUE.
 #' @param n_boot PR-AUC bootstrap tekrari. Varsayilan 1000; hizli onizleme icin dusurulebilir.
-#' @param compute_null Null permutasyon testi. Varsayilan FALSE.
+#' @param compute_null Null permutasyon testi (competitive random-gene null and
+#'   self-contained label-permutation null). Varsayilan FALSE.
 #' @param n_perm Null permutasyon sayisi. Varsayilan 1000.
 #' @param seed Rastgelelik tohumu (PR bootstrap ve null); hucre basina turetilir.
 #' @param match_expression Null icin ifade-ve-dispersiyon (2D ortalama x SD)
@@ -35,6 +36,12 @@
 #'   - Null permutasyon ve FDR aileleri: `null_p` (ham), `null_p_adj_bh`
 #'     (yontem-ici BH), `null_p_adj_bh_global` (tum yontem x imza x kohort
 #'     ailesinde global BH), `background_type`, `universe_size`
+#'   - Label-permutation null: `null_p_label` (raw), `null_p_label_adj_bh`,
+#'     `null_p_label_adj_bh_global` (same two BH families) and
+#'     `null_concordance` (`"both_significant"`, `"neither_significant"`,
+#'     `"competitive_only"`, `"label_only"`; raw p at 0.05)
+#'   - Co-expression diagnostics: `rho_bar_obs`, `rho_bar_null_mean`. See
+#'     [null_permutation_test()] for definitions and limitations.
 #'   - Kapsama ve metaveri: `coverage_pct`, `coverage_status`, `low_coverage`,
 #'     `n_alias_rescued`, `signed`, `treatment`, `endpoint_type`,
 #'     `cancer_type`, `normalization`, `power_auc70`, `independent`,
@@ -185,6 +192,10 @@ run_benchmark <- function(signatures,
             n_boot_valid = NA_integer_,
             ci_unreliable = NA,
             null_p = NA_real_,
+            null_p_label = NA_real_,
+            null_concordance = NA_character_,
+            rho_bar_obs = NA_real_,
+            rho_bar_null_mean = NA_real_,
             background_type = NA_character_,
             universe_size = NA_integer_,
             power_auc70 = NA_real_,
@@ -380,6 +391,10 @@ run_benchmark <- function(signatures,
           n_boot_valid = NA_integer_,
           ci_unreliable = NA,
           null_p = NA_real_,
+          null_p_label = NA_real_,
+          null_concordance = NA_character_,
+          rho_bar_obs = NA_real_,
+          rho_bar_null_mean = NA_real_,
           background_type = NA_character_,
           universe_size = NA_integer_,
           power_auc70 = NA_real_,
@@ -549,6 +564,10 @@ run_benchmark <- function(signatures,
             )
           } else {
             base$null_p <- null_res$null_p
+            base$null_p_label <- null_res$null_p_label
+            base$null_concordance <- null_res$null_concordance
+            base$rho_bar_obs <- null_res$rho_bar_obs
+            base$rho_bar_null_mean <- null_res$rho_bar_null_mean
             base$background_type <- null_res$background_type
             base$universe_size <- null_res$universe_size
           }
@@ -572,6 +591,14 @@ run_benchmark <- function(signatures,
   out$null_p_adj_bh_global <- NA_real_
   if (isTRUE(compute_null) && "null_p" %in% names(out)) {
     out <- adjust_null_p(out, p_col = "null_p")
+  }
+  # Same BH families for the label-permutation null, in separate columns
+  out$null_p_label_adj_bh <- NA_real_
+  out$null_p_label_adj_bh_global <- NA_real_
+  if (isTRUE(compute_null)) {
+    adj_label <- adjust_null_p(out, p_col = "null_p_label")
+    out$null_p_label_adj_bh <- adj_label$null_p_adj_bh
+    out$null_p_label_adj_bh_global <- adj_label$null_p_adj_bh_global
   }
 
   out

@@ -1113,6 +1113,29 @@ build_report_model <- function(results,
         )
       }
     }
+    if ("null_concordance" %in% names(results)) {
+      conc <- as.character(results$null_concordance)
+      n_comp <- sum(conc %in% "competitive_only")
+      n_label <- sum(conc %in% "label_only")
+      n_eval <- sum(!is.na(conc))
+      if (n_comp + n_label > 0L) {
+        add_direct_alert(
+          "NULL-DISAGREEMENT",
+          "warning",
+          "Competitive and label-permutation nulls disagree",
+          sprintf(
+            paste0(
+              "%d of %d evaluated result rows differ at raw p = 0.05: %d significant only against random gene sets ",
+              "(competitive_only; association with response is not supported by label permutation) and %d only under ",
+              "label permutation (label_only; associated, but not more than random gene sets). ",
+              "Compare rho_bar_obs with rho_bar_null_mean. Evidence tiers use null_p_adj_bh only."
+            ),
+            n_comp + n_label, n_eval, n_comp, n_label
+          ),
+          sprintf("competitive_only=%d,label_only=%d", n_comp, n_label)
+        )
+      }
+    }
   }
 
   # 8) Beyond Infiltration diagnostics (direction_conflict, low_epv, high_collinearity)

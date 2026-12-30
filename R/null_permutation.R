@@ -23,6 +23,30 @@
 #' Surekli agirlikli (`weights`) imzalar icin her rastgele cekilis ayni pozitif ve
 #' negatif katsayi buyukluk dagilimiyla (`w_up`, `w_dn`) agirliklandirilir.
 #'
+#' @section Competitive and self-contained nulls:
+#' Two one-sided empirical p-values with the same direction and `n_perm` are
+#' returned. They answer different questions (Goeman and Buhlmann 2007):
+#' - `null_p` (competitive): is this gene set special among random gene sets?
+#'   Its reference draws treat genes as the sampling unit. When background genes
+#'   share co-expression, the null AUC distribution is too narrow and Type-I
+#'   error can exceed the nominal level.
+#' - `null_p_label` (self-contained): is the fixed signature score associated
+#'   with response at all? Response labels are permuted with class sizes held
+#'   constant, so gene-gene correlation does not affect its calibration. It
+#'   assumes exchangeable samples and does not adjust for confounders such as
+#'   tumor purity, batch or treatment.
+#'
+#' `null_concordance` compares both raw p-values at 0.05. It is `NA` when either
+#' p-value is missing or when too few permutations were run to reach 0.05.
+#'
+#' @section Inter-gene correlation (rho-bar):
+#' `rho_bar_obs` and `rho_bar_null` are mean pairwise Pearson correlations of
+#' the expression values over samples with a known response. For signed
+#' signatures, down-arm genes are multiplied by -1 first, matching how they
+#' enter the score. Correlation is not adjusted for response, so a strong true
+#' signal also raises it. A gap between observed and null values is a
+#' diagnostic, not a correction: draws are not matched on rho-bar.
+#'
 #' @param mat Gen x ornek ifade matrisi (hazirlanmis).
 #' @param response 0/1 yanit (ornek sirasi `colnames(mat)` ile hizali veya isimli).
 #' @param n_genes Cekilecek rastgele up / tek yonlu gen sayisi (kapsama sonrasi).
@@ -50,7 +74,19 @@
 #'
 #' @return Liste: `obs_auc`, `null_aucs`, `null_p`, `n_perm`, `n_genes`,
 #'   `n_genes_effective`, `pool_size`, `universe_size`, `partial_background`,
-#'   `background_type`, `seed`.
+#'   `background_type`, `match_failed`, `seed`; label permutation:
+#'   `null_p_label`, `null_aucs_label`, `null_concordance`
+#'   (`"both_significant"`, `"neither_significant"`, `"competitive_only"`,
+#'   `"label_only"` or `NA`); co-expression: `rho_bar_obs`, `rho_bar_null`
+#'   (one value per scored draw), `rho_bar_null_mean`. If the gene pool is too
+#'   small, competitive fields are `NA` but label-permutation fields are still
+#'   computed.
+#' @references
+#' Goeman JJ, Buhlmann P (2007). Analyzing gene expression data in terms of
+#' gene sets: methodological issues. Bioinformatics 23(8):980-987.
+#'
+#' Wu D, Smyth GK (2012). Camera: a competitive gene set test accounting for
+#' inter-gene correlation. Nucleic Acids Research 40(17):e133.
 #' @export
 null_permutation_test <- function(mat,
                                   response,
@@ -168,7 +204,66 @@ null_permutation_test <- function(mat,
   pool_genes <- rownames(mat)[pool_idx]
   pool_size <- length(pool_genes)
 
+  # Observed scores restricted to samples with a finite score and a known label
+  .align_observed <- function(scores) {
+    if (!is.null(names(scores))) {
+      common <- intersect(names(scores), colnames(mat))
+      s <- as.numeric(scores[common])
+      r <- response[match(common, colnames(mat))]
+    } else {
+      s <- as.numeric(scores)
+      r <- response
+    }
+    ok <- is.finite(s) & !is.na(r)
+    list(scores = orient_score(s[ok], direction = direction), response = r[ok])
+  }
+  .score_observed <- function() {
+    sig_use <- if (is.null(signature_genes)) exclude_genes else signature_genes
+    score_signature(
+      mat,
+      genes = if (is.null(signature_genes_down) && is.null(weights)) sig_use else NULL,
+      genes_up = if (!is.null(signature_genes_down) && is.null(weights)) sig_use else NULL,
+      genes_down = if (!is.null(signature_genes_down) && is.null(weights)) signature_genes_down else NULL,
+      weights = weights,
+      method = method,
+      min_genes = min_genes
+    )
+  }
+
+  rho_cols <- which(!is.na(response))
+  .found_rows <- function(genes) {
+    if (length(genes) == 0L) {
+      return(integer(0))
+    }
+    found <- tryCatch(match_genes(mat, genes, use_aliases = TRUE)$found, error = function(e) character(0))
+    hit <- match(found, rownames(mat))
+    hit[!is.na(hit)]
+  }
+  .rho_of_rows <- function(up, down) {
+    .mean_intergene_cor(
+      mat[c(up, down), rho_cols, drop = FALSE],
+      signs = rep(c(1, -1), c(length(up), length(down)))
+    )
+  }
+  rho_up <- if (n_genes > 0L) {
+    .found_rows(if (is.null(signature_genes)) exclude_genes else signature_genes)
+  } else {
+    integer(0)
+  }
+  rho_dn <- if (n_genes_down > 0L) .found_rows(signature_genes_down) else integer(0)
+  rho_bar_obs <- .rho_of_rows(rho_up, setdiff(rho_dn, rho_up))
+
   if (pool_size < need_genes) {
+    # The label null needs no gene pool, so it is still reported.
+    if (is.null(observed_scores)) {
+      observed_scores <- tryCatch(.score_observed()$scores, error = function(e) NULL)
+    }
+    label_res <- if (is.null(observed_scores)) {
+      list(null_p = NA_real_, null_aucs = numeric(0))
+    } else {
+      al <- .align_observed(observed_scores)
+      .label_permutation_null(al$scores, al$response, n_perm = n_perm, seed = seed)
+    }
     warning(
       "Null pool size (", pool_size, ") is below n_genes+n_genes_down (",
       need_genes, "); null permutation test skipped.",
@@ -185,22 +280,19 @@ null_permutation_test <- function(mat,
       universe_size = as.integer(universe_size),
       partial_background = partial_background,
       background_type = background_type,
-      seed = seed
+      seed = seed,
+      null_p_label = label_res$null_p,
+      null_aucs_label = label_res$null_aucs,
+      null_concordance = NA_character_,
+      rho_bar_obs = rho_bar_obs,
+      rho_bar_null = numeric(0),
+      rho_bar_null_mean = NA_real_
     ))
   }
 
   # Gozlenen AUC
   if (is.null(observed_scores)) {
-    sig_use <- if (is.null(signature_genes)) exclude_genes else signature_genes
-    scored <- score_signature(
-      mat,
-      genes = if (is.null(signature_genes_down) && is.null(weights)) sig_use else NULL,
-      genes_up = if (!is.null(signature_genes_down) && is.null(weights)) sig_use else NULL,
-      genes_down = if (!is.null(signature_genes_down) && is.null(weights)) signature_genes_down else NULL,
-      weights = weights,
-      method = method,
-      min_genes = min_genes
-    )
+    scored <- .score_observed()
     if (isTRUE(scored$skipped) || is.null(scored$scores)) {
       stop("Observed signature could not be scored: ", scored$skip_reason, call. = FALSE)
     }
@@ -240,19 +332,12 @@ null_permutation_test <- function(mat,
   }
 
   # Skor / yanit ortak ornekleri
-  if (!is.null(names(observed_scores))) {
-    common <- intersect(names(observed_scores), colnames(mat))
-    obs_scores <- as.numeric(observed_scores[common])
-    resp_use <- response[match(common, colnames(mat))]
-  } else {
-    obs_scores <- as.numeric(observed_scores)
-    resp_use <- response
-  }
-  ok <- is.finite(obs_scores) & !is.na(resp_use)
-  obs_scores <- obs_scores[ok]
-  resp_use <- resp_use[ok]
-  obs_oriented <- orient_score(obs_scores, direction = direction)
-  obs_auc <- auc_mw(obs_oriented, resp_use)
+  aligned <- .align_observed(observed_scores)
+  obs_auc <- auc_mw(aligned$scores, aligned$response)
+  label_res <- .label_permutation_null(
+    aligned$scores, aligned$response,
+    n_perm = n_perm, seed = seed
+  )
 
   # Faz 4.6: 2D (5 Ortalama Ifade Quantile x 3 Gen SD/Dispersiyon Tertile) eslestirme
   # Breaks use the null pool only (exclude signature genes) so observed genes
@@ -659,12 +744,13 @@ null_permutation_test <- function(mat,
   }
 
   match_failed <- 0L
+  rho_bar_null <- rep(NA_real_, n_perm)
   null_aucs <- withr::with_seed(seed, {
     out <- numeric(n_perm)
     for (b in seq_len(n_perm)) {
       picked <- .pick_null_genes()
       if (is.null(picked)) {
-        match_failed <<- match_failed + 1L
+        match_failed <- match_failed + 1L
         out[b] <- NA_real_
         next
       }
@@ -680,11 +766,16 @@ null_permutation_test <- function(mat,
       }
       s_or <- orient_score(scores[keep], direction = direction)
       out[b] <- auc_mw(s_or, response[keep])
+      rho_bar_null[b] <- .rho_of_rows(
+        match(picked$up, rownames(mat)),
+        match(picked$down, rownames(mat))
+      )
     }
     out
   })
 
   null_aucs <- null_aucs[is.finite(null_aucs)]
+  rho_bar_null <- rho_bar_null[is.finite(rho_bar_null)]
   B <- length(null_aucs)
   if (B == 0L || !is.finite(obs_auc)) {
     null_p <- NA_real_
@@ -705,6 +796,97 @@ null_permutation_test <- function(mat,
     partial_background = partial_background,
     background_type = background_type,
     match_failed = as.integer(match_failed),
-    seed = seed
+    seed = seed,
+    null_p_label = label_res$null_p,
+    null_aucs_label = label_res$null_aucs,
+    null_concordance = .classify_null_concordance(
+      null_p, label_res$null_p,
+      n_perm = min(B, length(label_res$null_aucs))
+    ),
+    rho_bar_obs = rho_bar_obs,
+    rho_bar_null = rho_bar_null,
+    rho_bar_null_mean = if (length(rho_bar_null) > 0L) mean(rho_bar_null) else NA_real_
   )
+}
+
+#' Self-contained null: permute labels, keep the signature score fixed
+#'
+#' `scores` must already be oriented (higher = responder). Uses its own RNG
+#' stream so the competitive null draws are unaffected.
+#'
+#' @noRd
+.label_permutation_null <- function(scores, response, n_perm = 1000L, seed = 42L) {
+  empty <- list(null_p = NA_real_, null_aucs = numeric(0))
+  obs_auc <- auc_mw(scores, response)
+  n_perm <- as.integer(n_perm)
+  if (!is.finite(obs_auc) || is.na(n_perm) || n_perm < 1L) {
+    return(empty)
+  }
+  ranks <- rank(scores, ties.method = "average")
+  n_pos <- sum(response == 1L)
+  n_neg <- sum(response == 0L)
+  # Permuting labels with fixed class sizes = drawing which ranks are positive
+  r_pos <- withr::with_seed(
+    .cell_seed(seed, "label_permutation", "", ""),
+    vapply(seq_len(n_perm), function(b) {
+      sum(ranks[sample.int(length(ranks), n_pos)])
+    }, numeric(1))
+  )
+  null_aucs <- (r_pos - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+  list(
+    null_p = (sum(null_aucs >= obs_auc) + 1) / (n_perm + 1),
+    null_aucs = null_aucs
+  )
+}
+
+#' Mean pairwise Pearson correlation between genes (rows)
+#'
+#' Closed form for complete data: with unit-norm centered rows z_i,
+#' sum_{i != j} s_i s_j r_ij = ||sum_i s_i z_i||^2 - k.
+#' Constant genes are dropped; missing values use pairwise-complete `cor()`.
+#'
+#' @noRd
+.mean_intergene_cor <- function(x, signs = rep(1, nrow(x))) {
+  if (ncol(x) < 3L) {
+    return(NA_real_)
+  }
+  x[!is.finite(x)] <- NA_real_
+  centered <- x - rowMeans(x, na.rm = TRUE)
+  norms <- sqrt(rowSums(centered^2, na.rm = TRUE))
+  keep <- is.finite(norms) & norms > 0
+  k <- sum(keep)
+  if (k < 2L) {
+    return(NA_real_)
+  }
+  signs <- signs[keep]
+  if (anyNA(x[keep, , drop = FALSE])) {
+    r <- suppressWarnings(stats::cor(t(x[keep, , drop = FALSE]), use = "pairwise.complete.obs"))
+    r <- r * outer(signs, signs)
+    vals <- r[upper.tri(r)]
+    vals <- vals[is.finite(vals)]
+    return(if (length(vals) > 0L) mean(vals) else NA_real_)
+  }
+  z_sum <- colSums(centered[keep, , drop = FALSE] / norms[keep] * signs)
+  (sum(z_sum^2) - k) / (k * (k - 1))
+}
+
+#' Compare competitive and label-permutation raw p-values
+#'
+#' @noRd
+.classify_null_concordance <- function(p_competitive, p_label, n_perm = Inf, alpha = 0.05) {
+  tol <- 1e-12
+  if (!is.finite(p_competitive) || !is.finite(p_label) || 1 / (n_perm + 1) > alpha + tol) {
+    return(NA_character_)
+  }
+  comp <- p_competitive <= alpha + tol
+  lab <- p_label <= alpha + tol
+  if (comp && lab) {
+    "both_significant"
+  } else if (comp) {
+    "competitive_only"
+  } else if (lab) {
+    "label_only"
+  } else {
+    "neither_significant"
+  }
 }

@@ -86,7 +86,8 @@ format_methods_paragraph <- function(results,
       paste0(
         "Random-gene null permutation (",
         if (is.finite(n_perm)) paste0("n_perm = ", n_perm, "; ") else "",
-        "within-method and global BH FDR) calibrated discrimination against matched backgrounds. "
+        "within-method and global BH FDR) calibrated discrimination against matched backgrounds. ",
+        "A label-permutation null (fixed signature, permuted response labels, same number of permutations) was reported alongside, and disagreement between the two nulls was flagged at raw p = 0.05. "
       )
     } else {
       "Null permutation was not enabled for this run. "

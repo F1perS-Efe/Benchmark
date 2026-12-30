@@ -536,6 +536,7 @@ if (is.data.frame(perf) && nrow(perf) > 0L) {
     "<li><strong>ROC-AUC (95% CI):</strong> DeLong point estimate and 95% confidence interval.</li>",
     "<li><strong>PR-AUC (95% CI) &amp; Stability Diagnostics:</strong> Precision-Recall AUC with stratified bootstrap 95% CI, prevalence baseline (<code>n_pos / n</code>), <code>Tie Fraction</code>, <code>Small Positive Class</code> (<code>n_pos &lt; 5</code> or <code>n_neg &lt; 5</code>), valid bootstrap replicates (<code>n_boot_valid</code>), and <code>PR CI Unreliable</code> flag.</li>",
     "<li><strong>Null Permutation Hypothesis Families:</strong> <code>Raw Null p</code> (empirical random-gene p-value), <code>BH FDR</code> (showing within-method <code>null_p_adj_bh</code> / global <code>null_p_adj_bh_global</code>), and <code>Flags</code> summarizing coverage status, small cohort / small positive class, PR CI instability, and <code>Null Background Universe</code> (full transcriptome vs. subsampled panel cohort).</li>",
+    "<li><strong>Label-perm p and rho-bar:</strong> <code>Label-perm p</code> keeps the signature fixed and permutes response labels (is there an association at all?), while <code>Raw Null p</code> compares against random gene sets. <code>nulls_disagree</code> marks rows where only one is significant at raw p = 0.05. <code>rho-bar</code> is the mean inter-gene correlation of the signature vs. the random gene sets; a large gap means the random sets are not structurally comparable.</li>",
     "</ul></div>\n\n"
   ))
   auc_ci <- if (all(c("auc", "auc_ci_low", "auc_ci_high") %in% names(perf))) {
@@ -558,8 +559,26 @@ if (is.data.frame(perf) && nrow(perf) > 0L) {
   } else {
     rep(if (isTRUE(compute_null)) .em else "Not run", nrow(perf))
   }
+  label_col <- if ("null_p_label" %in% names(perf)) {
+    .fmt_null(perf$null_p_label)
+  } else {
+    rep(if (isTRUE(compute_null)) .em else "Not run", nrow(perf))
+  }
+  rho_col <- if (all(c("rho_bar_obs", "rho_bar_null_mean") %in% names(perf))) {
+    ifelse(
+      is.finite(perf$rho_bar_obs),
+      paste0(.fmt3(perf$rho_bar_obs), " / ", .fmt3(perf$rho_bar_null_mean)),
+      .em
+    )
+  } else {
+    rep(.em, nrow(perf))
+  }
   flags_vec <- vapply(seq_len(nrow(perf)), function(i) {
     fl <- character(0)
+    if ("null_concordance" %in% names(perf) &&
+        perf$null_concordance[i] %in% c("competitive_only", "label_only")) {
+      fl <- c(fl, paste0("nulls_disagree(", perf$null_concordance[i], ")"))
+    }
     if (!is.na(status[i]) && nzchar(status[i]) && !status[i] %in% c("OK", .em)) {
       fl <- c(fl, status[i])
     }
@@ -592,6 +611,8 @@ if (is.data.frame(perf) && nrow(perf) > 0L) {
     Coverage = if ("coverage_pct" %in% names(perf)) .fmt_pct(perf$coverage_pct) else rep(.em, nrow(perf)),
     `Raw Null p` = if ("null_p" %in% names(perf)) .fmt_null(perf$null_p) else rep(if (isTRUE(compute_null)) .em else "Not run", nrow(perf)),
     `BH FDR` = bh_col,
+    `Label-perm p` = label_col,
+    `rho-bar (obs / null)` = rho_col,
     Flags = flags_vec,
     check.names = FALSE,
     stringsAsFactors = FALSE

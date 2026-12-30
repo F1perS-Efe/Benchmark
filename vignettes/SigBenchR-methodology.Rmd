@@ -69,6 +69,8 @@ c(n_input = ostat$n_input, n_mapped = ostat$n_mapped, context_preserved = ostat$
 
 * **2D Expression-and-Dispersion Matching:** With `match_expression = TRUE`, `null_permutation_test()` bins candidate genes across a 2D grid of **5 mean-expression quantiles $\times$ 3 gene-SD tertiles** (with 1D mean-quantile fallback) and applies the observed signature's continuous weight distribution (`weights`) to each random draw.
 * **Hypothesis Families (`adjust_null_p()`):** `run_benchmark()` reports raw `null_p`, within-method BH FDR (`null_p_adj_bh`), and across-method global BH FDR (`null_p_adj_bh_global`) in separate columns.
+* **Two nulls, two questions:** `null_p` is competitive (is the gene set special among random gene sets?); `null_p_label` is self-contained (is the fixed signature associated with response at all?), obtained by permuting response labels with class sizes held constant. `null_concordance` marks rows where they disagree at raw $p = 0.05$ (`competitive_only`, `label_only`). When background genes share co-expression, the competitive null AUC distribution is too narrow and its Type-I error can exceed the nominal level; label permutation is unaffected by gene-gene correlation but does not adjust for confounders. Evidence tiers still use `null_p_adj_bh` only.
+* **Inter-gene correlation:** `rho_bar_obs` and `rho_bar_null_mean` report the mean pairwise correlation of the signature genes and of the random draws. Draws are not matched on this quantity, so a large gap is a warning, not a corrected result.
 * **PR-AUC Tie and Small-Class Guards (`pr_auc()`):** Reports `tie_fraction`, `small_positive_class` ($n_{\text{pos}} < 5$ or $n_{\text{neg}} < 5$), `n_boot_valid`, and `ci_unreliable`.
 
 ```{r bench-diagnostics}
@@ -85,7 +87,8 @@ res <- suppressWarnings(run_benchmark(
 ))
 res[, c(
   "dataset", "signature", "method", "auc", "pr_auc", "ci_unreliable",
-  "null_p", "null_p_adj_bh", "null_p_adj_bh_global", "background_type"
+  "null_p", "null_p_adj_bh", "null_p_adj_bh_global", "background_type",
+  "null_p_label", "null_concordance", "rho_bar_obs", "rho_bar_null_mean"
 )]
 ```
 
@@ -94,7 +97,7 @@ res[, c(
 `test_beyond_infiltration()` evaluates whether a signature adds value beyond a reference infiltration axis (`response ~ sig_score_z + inf_score_z` vs `response ~ inf_score_z`):
 
 * **Leakage-free fold-inside scaling:** Per-gene `zscore`/`rank` parameters and logistic predictor standardization are estimated strictly inside each training fold and applied to the test fold.
-* **Paired fold-level CV $\Delta\text{AUC}$:** Reports `delta_auc_combined`, `sd_delta_auc`, and Repeat SD / Range (`delta_min`, `delta_max`; formal `delta_auc_ci_low`/`delta_auc_ci_high` require $\ge 20$ CV repeats).
+* **Paired fold-level CV $\Delta\text{AUC}$:** Reports `delta_auc_combined`, `sd_delta_auc`, and Repeat SD / Range (`delta_min`, `delta_max`; formal `delta_auc_ci_low`/`delta_auc_ci_high` require $\ge 20$ CV repeats, the default; they describe split-to-split variability, not cohort sampling uncertainty).
 * **Diagnostic gates & Directional Stouffer Z:** `adds_independent_value` requires BH-adjusted `lrt_p_adj_bh < 0.05`, `analysis_status == "ok"`, `!low_epv`, and `!high_collinearity` (while `exploratory_independent` marks exploratory signals when EPV or VIF warnings exist). Low Events Per Variable ($\text{EPV} < 5 \implies \text{low\_epv}$) and multicollinearity ($\text{VIF} \ge 5 \implies \text{high\_collinearity}$; $\text{VIF} \ge 10 \implies \text{failed\_collinearity}$) are flagged via `analysis_status`. Cross-cohort synthesis uses sample-size weighted **directional Stouffer Z** (`combined_lrt_p`, `stouffer_z`, `direction_conflict`) so opposite-sign cohort effects cancel rather than inflating significance.
 
 ```{r beyond-inf-demo}

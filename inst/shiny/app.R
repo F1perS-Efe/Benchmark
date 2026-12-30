@@ -930,6 +930,8 @@ ui <- shiny::fluidPage(
                 shiny::tags$li(shiny::tags$strong("pr_auc / pr_ci_low / pr_ci_high / pr_baseline:"), " Precision-Recall AUC, stratified bootstrap 95% CI, and positive-class prevalence baseline (n_pos / n)."),
                 shiny::tags$li(shiny::tags$strong("small_positive_class / ci_unreliable / n_boot_valid:"), " PR-AUC diagnostic flags: warns when n_pos < 5 (or n_neg < 5) or when tie fraction / valid bootstrap replicates make the PR bootstrap CI unstable."),
                 shiny::tags$li(shiny::tags$strong("null_p (Raw) vs null_p_adj_bh (Within-Method BH) vs null_p_adj_bh_global (Global BH):"), " Empirical random-gene permutation p-value (raw), Benjamini-Hochberg FDR adjusted within each scoring method, and BH-adjusted globally across all tested methods x signatures x cohorts."),
+                shiny::tags$li(shiny::tags$strong("null_p_label / null_concordance:"), " Label-permutation p-value (signature fixed, response labels permuted) and whether it agrees with null_p at raw p = 0.05. competitive_only means the signature beats random gene sets but its association with response is not supported by label permutation."),
+                shiny::tags$li(shiny::tags$strong("rho_bar_obs / rho_bar_null_mean:"), " Mean inter-gene correlation of the signature vs. the random gene sets. A large gap means the random sets are not structurally comparable to the signature."),
                 shiny::tags$li(shiny::tags$strong("background_type:"), " Null sampling universe classification (Subsampled panel cohort: n < 10,000 genes; Intermediate: 10,000-14,999; Full transcriptome: n >= 15,000; or Partial ortholog-mapped subset).")
               )
             ),
@@ -2551,6 +2553,8 @@ server <- function(input, output, session) {
         "pr_auc", "pr_baseline", "pr_ci_low", "pr_ci_high",
         "small_positive_class", "n_boot_valid", "ci_unreliable",
         "null_p", "null_p_adj_bh", "null_p_adj_bh_global",
+        "null_p_label", "null_p_label_adj_bh", "null_concordance",
+        "rho_bar_obs", "rho_bar_null_mean",
         "background_type", "background_type_label",
         "independent", "skipped", "skip_reason"
       )
@@ -2564,7 +2568,9 @@ server <- function(input, output, session) {
       c(
         "dataset", "signature", "method", "auc", "auc_ci_low", "auc_ci_high",
         "pr_auc", "pr_ci_low", "pr_ci_high", "small_positive_class", "ci_unreliable",
-        "null_p", "null_p_adj_bh", "null_p_adj_bh_global", "background_type",
+        "null_p", "null_p_adj_bh", "null_p_adj_bh_global",
+        "null_p_label", "null_p_label_adj_bh", "null_concordance",
+        "rho_bar_obs", "rho_bar_null_mean", "background_type",
         "low_coverage", "missing_genes"
       ),
       names(results()$res)
